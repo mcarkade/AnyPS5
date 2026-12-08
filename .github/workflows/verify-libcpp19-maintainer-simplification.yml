@@ -1,0 +1,21 @@
+name: Verify the simpler decimal fallback on macOS libc++ 19
+on:
+  push:
+    branches: [verify/libcpp19-maintainer-simplification]
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: macos-15-intel
+    timeout-minutes: 8
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_16.4.app/Contents/Developer
+      MACOSX_DEPLOYMENT_TARGET: '15.0'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 3
+          persist-credentials: false
+      - name: Verify ordinary callers and injected fallback setup failures
+        shell: bash
+        run: bash tools/decimal-float-proof/run-macos.sh
