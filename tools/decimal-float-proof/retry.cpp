@@ -31,8 +31,12 @@ static_assert(!HasFloatingFromChars<double>);
 
 static bool HostStateIntact() {
     const int savedErrno = errno;
-    return savedErrno == EDOM && std::fegetround() == FE_UPWARD
-        && std::fetestexcept(FE_ALL_EXCEPT) == FE_DIVBYZERO;
+    const int round = std::fegetround();
+    const int flags = std::fetestexcept(FE_ALL_EXCEPT);
+    std::fprintf(stderr, "host state errno=%d expected_errno=%d round=%d expected_round=%d flags=%x expected_flags=%x\n",
+                 savedErrno, EDOM, round, FE_UPWARD, flags, FE_DIVBYZERO);
+    errno = savedErrno;
+    return savedErrno == EDOM && round == FE_UPWARD && flags == FE_DIVBYZERO;
 }
 
 int main() {
