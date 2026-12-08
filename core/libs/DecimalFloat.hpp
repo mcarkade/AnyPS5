@@ -12,6 +12,7 @@
 #include <cstdlib>
 #include <locale.h>
 #include <memory>
+#include <stdexcept>
 #include <string>
 #ifdef __APPLE__
 #include <xlocale.h>
@@ -35,16 +36,20 @@ struct NumericEnvironment {
 };
 
 inline locale_t CLocale() {
-    static const std::unique_ptr<std::remove_pointer_t<locale_t>, decltype(&freelocale)> locale(
-        newlocale(LC_NUMERIC_MASK, "C", nullptr), freelocale);
+    static const std::unique_ptr<std::remove_pointer_t<locale_t>, decltype(&freelocale)> locale([] {
+        const auto created = newlocale(LC_NUMERIC_MASK, "C", nullptr);
+        if (!created) throw std::runtime_error("DecimalFloat: could not create the C numeric locale");
+        return created;
+    }(), freelocale);
     return locale.get();
 }
 
 template <typename T>
 std::errc ParseFallback(std::string_view text, T& value) {
     const NumericEnvironment environment;
+    if (!environment.valid || std::fesetenv(FE_DFL_ENV) != 0)
+        throw std::runtime_error("DecimalFloat: could not set the default floating-point environment");
     const auto locale = CLocale();
-    if (!locale || !environment.valid || std::fesetenv(FE_DFL_ENV) != 0) return std::errc::not_supported;
 
     const std::string terminated(text);
     char* end = nullptr;
