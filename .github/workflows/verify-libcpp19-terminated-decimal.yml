@@ -1,0 +1,83 @@
+name: Verify terminated decimal conversion on macOS libc++ 19
+on:
+  push:
+    branches: [verify/libcpp19-terminated-decimal]
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: macos-15-intel
+    timeout-minutes: 9
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_16.4.app/Contents/Developer
+      MACOSX_DEPLOYMENT_TARGET: '15.0'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 3
+          persist-credentials: false
+      - name: Pin revisions and compare parser allocation failures
+        shell: bash
+        run: |
+          set -euo pipefail
+          sw_vers
+          uname -m
+          xcrun clang++ --version
+          version=$(printf '#include <version>\n' | xcrun clang++ -std=c++20 -dM -E -x c++ - | awk '$2 == "_LIBCPP_VERSION" { print $3 }')
+          test "$version" = 190102
+          echo "_LIBCPP_VERSION=$version"
+          test "$(git rev-parse HEAD^^)" = 7d1a77fb11267c15a0f45f98b5dcf13e1cc7c2d4
+          test "$(git rev-parse HEAD^)" = 319658247f391d88310d687b1957ebb2665a7152
+          echo "candidate=$(git rev-parse HEAD^)"
+          git submodule update --init --depth 1 3rdparty/SDL2
+          proof=tools/decimal-float-proof
+          old="$RUNNER_TEMP/published"
+          mkdir "$old"
+          for path in core/libs/DecimalFloat.hpp core/libs/prx/libSceAgcDriver/Execution/include/UpscaleMode.hpp core/libs/prx/libSceNKWebKit/CharactersToNumber.cpp core/libs/prx/libSceVideoOut/src/InputMapping.cpp; do
+            git show "HEAD^^:$path" > "$old/${path##*/}"
+          done
+          controls=(-std=c++20 -I core/libs -I core/libs/prx/libSceAgcDriver/Execution/include -I 3rdparty/SDL2/include)
+          inject=(-include "$proof/observe-fenv.hpp" "$proof/allocation.cpp" "$proof/sdl-fixture.cpp")
+          xcrun clang++ -I "$old" "${controls[@]}" "${inject[@]}" "$old/CharactersToNumber.cpp" "$old/InputMapping.cpp" -o "$RUNNER_TEMP/old"
+          xcrun clang++ "${controls[@]}" "${inject[@]}" core/libs/prx/libSceNKWebKit/CharactersToNumber.cpp core/libs/prx/libSceVideoOut/src/InputMapping.cpp -o "$RUNNER_TEMP/fixed"
+          for scenario in fsr-off fsr-on startup reload webkit; do
+            set +e
+            "$RUNNER_TEMP/old" "$scenario" "$RUNNER_TEMP/old-$scenario.ini"
+            rc=$?
+            set -e
+            echo "published $scenario status=$rc"
+            test "$rc" -eq 5
+            "$RUNNER_TEMP/fixed" "$scenario" "$RUNNER_TEMP/fixed-$scenario.ini"
+            echo "candidate $scenario status=0"
+          done
+          "$RUNNER_TEMP/old" embedded-nul "$RUNNER_TEMP/old-nul.ini"
+          "$RUNNER_TEMP/fixed" embedded-nul "$RUNNER_TEMP/fixed-nul.ini"
+      - name: Compare exact WebKit numeric and header results
+        shell: bash
+        run: |
+          set -euo pipefail
+          proof=tools/decimal-float-proof
+          old="$RUNNER_TEMP/published"
+          flags=(-std=c++20 -I core/libs)
+          xcrun clang++ -I "$old" "${flags[@]}" "$proof/webkit-differential.cpp" "$old/CharactersToNumber.cpp" -o "$RUNNER_TEMP/old-diff"
+          xcrun clang++ "${flags[@]}" "$proof/webkit-differential.cpp" core/libs/prx/libSceNKWebKit/CharactersToNumber.cpp -o "$RUNNER_TEMP/new-diff"
+          "$RUNNER_TEMP/old-diff" > "$RUNNER_TEMP/old-diff.out"
+          "$RUNNER_TEMP/new-diff" > "$RUNNER_TEMP/new-diff.out"
+          cmp "$RUNNER_TEMP/old-diff.out" "$RUNNER_TEMP/new-diff.out"
+          echo "Identical WebKit decimal cases: $(wc -l < "$RUNNER_TEMP/new-diff.out")"
+          xcrun clang++ "${flags[@]}" -Wl,-dead_strip "$proof/headers.cpp" core/libs/prx/libSceNKWebKit/src/CacheControl.cpp core/libs/prx/libSceNKWebKit/src/ResourceResponse.cpp -o "$RUNNER_TEMP/headers"
+          "$RUNNER_TEMP/headers"
+      - name: Run decimal grammar and caller controls
+        shell: bash
+        run: |
+          set -euo pipefail
+          proof=tools/decimal-float-proof
+          flags=(-std=c++20 -I . -I core/libs -I 3rdparty/SDL2/include -I "$RUNNER_TEMP" -I core/libs/prx/libSceAgcDriver/Execution/include -I core/libs/prx/libSceNKWebKit)
+          {
+            printf '%s\n' 'namespace Pad { constexpr double MaxMouseSensitivity = 10.0; }'
+            sed -n '/^double parseMouseSensitivity(/,/^int parseStickId(/p' core/libs/prx/libSceVideoOut/src/InputMapping.cpp | sed '$d'
+          } > "$RUNNER_TEMP/video-parsers.inc"
+          xcrun clang++ "${flags[@]}" "$proof/callers.cpp" -o "$RUNNER_TEMP/callers"
+          "$RUNNER_TEMP/callers"
+          xcrun clang++ "${flags[@]}" -DEXPECT_FALLBACK "$proof/helper.cpp" -o "$RUNNER_TEMP/helper"
+          "$RUNNER_TEMP/helper"
