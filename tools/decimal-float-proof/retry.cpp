@@ -1,0 +1,57 @@
+#include <cerrno>
+#include <cfenv>
+#include <cstdio>
+#include <locale.h>
+#include <xlocale.h>
+#include <stdexcept>
+#include <string_view>
+
+static int calls;
+
+static locale_t InterceptNewLocale(int mask, const char* name, locale_t base) {
+    if (++calls == 1) {
+        std::fesetround(FE_TONEAREST);
+        std::feclearexcept(FE_ALL_EXCEPT);
+        errno = ENOMEM;
+        return nullptr;
+    }
+    return newlocale(mask, name, base);
+}
+
+#define newlocale InterceptNewLocale
+#include "DecimalFloat.hpp"
+#undef newlocale
+
+template <typename T>
+constexpr bool HasFloatingFromChars = requires(const char* first, const char* last, T& value) {
+    std::from_chars(first, last, value);
+};
+
+static_assert(!HasFloatingFromChars<double>);
+
+static bool HostStateIntact() {
+    const int savedErrno = errno;
+    return savedErrno == EDOM && std::fegetround() == FE_UPWARD
+        && std::fetestexcept(FE_ALL_EXCEPT) == FE_DIVBYZERO;
+}
+
+int main() {
+    if (std::fesetround(FE_UPWARD) != 0 || std::feclearexcept(FE_ALL_EXCEPT) != 0
+        || std::feraiseexcept(FE_DIVBYZERO) != 0) return 2;
+    errno = EDOM;
+    double value = -1;
+    const auto setup = DecimalFloat::Parse("1.25", value);
+    const bool distinct = setup == std::errc::not_supported && setup != std::errc::invalid_argument;
+    const int firstError = static_cast<int>(setup);
+    const bool firstState = HostStateIntact() && value == -1;
+    const auto second = DecimalFloat::Parse("1.25", value);
+    const bool secondState = HostStateIntact() && value == 1.25;
+    const auto third = DecimalFloat::Parse("2.50", value);
+    const bool cached = HostStateIntact() && value == 2.50 && calls == 2;
+    const auto bad = DecimalFloat::Parse("2.5x", value);
+    const bool syntax = bad == std::errc::invalid_argument && value == 2.50 && HostStateIntact();
+    std::printf("first_status=%d distinct_setup=%d failure_state=%d retry_status=%d retry_state=%d cached_status=%d cached=%d init_calls=%d invalid_input_preserved=%d\n",
+        firstError, distinct, firstState, static_cast<int>(second), secondState, static_cast<int>(third), cached, calls, syntax);
+    return !(distinct && firstState && second == std::errc{} && secondState
+        && third == std::errc{} && cached && syntax);
+}
