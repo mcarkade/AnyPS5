@@ -1,0 +1,91 @@
+name: Verify initial Darwin replay kill
+on:
+  push:
+    branches: [verify/darwin-replay-initial-kill]
+permissions:
+  contents: read
+jobs:
+  replay:
+    runs-on: macos-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 3
+          persist-credentials: false
+      - name: Baseline and patched replay tests
+        shell: bash
+        run: |
+          sw_vers
+          python3 --version
+          git rev-parse HEAD^ HEAD^^
+          git show HEAD^^:tools/frame_capture_minimize.py > "$RUNNER_TEMP/baseline_replay.py"
+          cp tools/frame_capture_minimize.py "$RUNNER_TEMP/fixed_replay.py"
+          cp "$RUNNER_TEMP/baseline_replay.py" tools/frame_capture_minimize.py
+          set +e
+          python3 tools/tests/test_frame_capture_minimize_replay.py ReplayLifecycleTests.test_darwin_initial_kill_permission_failure_still_checks_the_group > "$RUNNER_TEMP/baseline.log" 2>&1
+          result=$?
+          set -e
+          cat "$RUNNER_TEMP/baseline.log"
+          test "$result" -eq 1
+          grep -q 'not allowed' "$RUNNER_TEMP/baseline.log"
+          cp "$RUNNER_TEMP/fixed_replay.py" tools/frame_capture_minimize.py
+          python3 -m unittest discover -s tools/tests -p 'test_frame_capture_minimize*.py'
+      - name: Exercise natural last-descendant exit
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from concurrent.futures import ThreadPoolExecutor
+          from importlib.util import module_from_spec, spec_from_file_location
+          from pathlib import Path
+          import os
+          import signal
+          import subprocess
+          import sys
+          from threading import local
+
+          sys.path.insert(0, str(Path("tools").resolve()))
+          scratch = Path(os.environ["RUNNER_TEMP"])
+          runner = "import os, subprocess, sys; subprocess.Popen(sys.argv[1:], stdin=subprocess.PIPE); os._exit(0)"
+          trials = 640
+          original = os.killpg
+          thread = local()
+
+          def observed(pid, sig):
+              try:
+                  original(pid, sig)
+              except PermissionError:
+                  if sig == signal.SIGKILL:
+                      thread.initial_denied = True
+                  raise
+
+          def exercise(label):
+              spec = spec_from_file_location(label, scratch / f"{label}_replay.py")
+              module = module_from_spec(spec)
+              spec.loader.exec_module(module)
+
+              def call(index):
+                  thread.initial_denied = False
+                  descendant = ["/bin/cat"] if index % 2 else ["/bin/sh", "-c", "/bin/cat; :"]
+                  with open(os.devnull, "wb") as output:
+                      try:
+                          result = module.run_replay([sys.executable, "-c", runner, *descendant], output, output, 3)
+                      except module.ReplayCleanupError as error:
+                          if not thread.initial_denied or label == "fixed":
+                              raise
+                          return (1, 1)
+                  if result != 0:
+                      raise AssertionError(result)
+                  return (int(thread.initial_denied), 0)
+
+              os.killpg = observed
+              try:
+                  with ThreadPoolExecutor(max_workers=8) as pool:
+                      cases = list(pool.map(call, range(trials)))
+              finally:
+                  os.killpg = original
+              print(f"{label}: {sum(c[0] for c in cases)} initial EPERM, {sum(c[1] for c in cases)} cleanup failures in {trials} runs")
+
+          exercise("baseline")
+          exercise("fixed")
+          PY
