@@ -1,0 +1,70 @@
+name: Verify the built-in C numeric locale on macOS libc++ 19
+on:
+  push:
+    branches: [verify/libcpp19-darwin-c-locale]
+permissions:
+  contents: read
+jobs:
+  compile:
+    runs-on: macos-15-intel
+    timeout-minutes: 8
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_16.4.app/Contents/Developer
+      MACOSX_DEPLOYMENT_TARGET: '15.0'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 3
+          persist-credentials: false
+      - name: Check the exact SDK and libc++ fallback
+        shell: bash
+        run: |
+          set -euo pipefail
+          sw_vers
+          uname -m
+          xcrun clang++ --version
+          xcrun --sdk macosx --show-sdk-version
+          printf '#include <xlocale.h>\n#include <version>\n' | xcrun clang++ -std=c++20 -dM -E -x c++ - | awk '$2 == "_LIBCPP_VERSION" || $2 == "LC_C_LOCALE"'
+          version=$(printf '#include <version>\n' | xcrun clang++ -std=c++20 -dM -E -x c++ - | awk '$2 == "_LIBCPP_VERSION" { print $3 }')
+          test "$version" = 190102
+          test "$(git rev-parse HEAD^^)" = 026506a5131ffd6a962201cf83fbe2c01b2991ff
+          echo "candidate=$(git rev-parse HEAD^)"
+      - name: Compare WebKit headers with locale allocation denied
+        shell: bash
+        run: |
+          set -euo pipefail
+          proof=tools/decimal-float-proof
+          mkdir "$RUNNER_TEMP/old"
+          git show HEAD^^:core/libs/DecimalFloat.hpp > "$RUNNER_TEMP/old/DecimalFloat.hpp"
+          args=(-std=c++20 -I core/libs -Wl,-dead_strip "$proof/headers.cpp"
+                core/libs/prx/libSceNKWebKit/src/CacheControl.cpp
+                core/libs/prx/libSceNKWebKit/src/ResourceResponse.cpp)
+          xcrun clang++ -I "$RUNNER_TEMP/old" "${args[@]}" -o "$RUNNER_TEMP/old-headers"
+          set +e
+          "$RUNNER_TEMP/old-headers" > "$RUNNER_TEMP/old.log" 2>&1
+          status=$?
+          set -e
+          cat "$RUNNER_TEMP/old.log"
+          test "$status" -eq 1
+          grep -F 'C width=8 cache_returned=0 age_returned=0' "$RUNNER_TEMP/old.log"
+          grep -F 'de_DE.UTF-8 width=16 cache_returned=0 age_returned=0' "$RUNNER_TEMP/old.log"
+          grep -F 'newlocale_attempts=8' "$RUNNER_TEMP/old.log"
+          xcrun clang++ "${args[@]}" -o "$RUNNER_TEMP/headers"
+          "$RUNNER_TEMP/headers"
+      - name: Recheck AGC, VideoOut and WebKit decimal controls
+        shell: bash
+        run: |
+          set -euo pipefail
+          git submodule update --init --depth 1 3rdparty/SDL2
+          flags=(-std=c++20 -I . -I core/libs -I 3rdparty/SDL2/include)
+          xcrun clang++ "${flags[@]}" -fsyntax-only core/libs/prx/libSceNKWebKit/CharactersToNumber.cpp
+          xcrun clang++ "${flags[@]}" -fsyntax-only core/libs/prx/libSceVideoOut/src/InputMapping.cpp
+          {
+            printf '%s\n' 'namespace Pad { constexpr double MaxMouseSensitivity = 10.0; }'
+            sed -n '/^double parseMouseSensitivity(/,/^int parseStickId(/p' core/libs/prx/libSceVideoOut/src/InputMapping.cpp | sed '$d'
+          } > "$RUNNER_TEMP/video-parsers.inc"
+          flags+=(-I "$RUNNER_TEMP" -I core/libs/prx/libSceAgcDriver/Execution/include -I core/libs/prx/libSceNKWebKit)
+          xcrun clang++ "${flags[@]}" tools/decimal-float-proof/callers.cpp -o "$RUNNER_TEMP/callers"
+          "$RUNNER_TEMP/callers"
+          xcrun clang++ "${flags[@]}" -DEXPECT_FALLBACK tools/decimal-float-proof/helper.cpp -o "$RUNNER_TEMP/helper"
+          "$RUNNER_TEMP/helper"
