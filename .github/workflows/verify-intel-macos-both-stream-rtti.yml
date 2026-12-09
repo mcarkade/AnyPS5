@@ -1,0 +1,62 @@
+name: Verify stream RTTI on Intel macOS
+on:
+  push:
+    branches: [verify/intel-macos-both-stream-rtti]
+permissions:
+  contents: read
+jobs:
+  native-rtti:
+    if: github.repository == 'mcarkade/AnyPS5'
+    runs-on: macos-15-intel
+    timeout-minutes: 65
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_16.4.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 6
+          persist-credentials: false
+      - name: Compare the two stream objects on current main and the candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = x86_64
+          sw_vers
+          xcrun clang++ --version
+          base=240e1841ba11bfbdc256f54e59ae06346f781d97
+          candidate=365ebcb1a50f510b4b81d2b16b97f1d9dd6cfd31
+          test "$(git rev-parse HEAD^)" = "$candidate"
+          git diff --exit-code "$candidate" HEAD -- CMakeLists.txt cmake core 3rdparty
+          files=(
+            core/libs/prx/libc/src/exception/TypeInfoVtable.hpp
+            core/libs/prx/libc/src/LibcxxIstringstreamVtable.cpp
+            core/libs/prx/libc/src/LibcxxOstringstreamVtable.cpp
+            core/libs/prx/libc/src/exception/TypeInfo.cpp
+          )
+          git restore --source="$base" -- "${files[@]}"
+          git diff --exit-code "$base" -- CMakeLists.txt cmake core 3rdparty
+          git submodule update --init --recursive --depth 1 --jobs 4
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON -DCMAKE_OSX_ARCHITECTURES=x86_64
+          objects=core/libs/CMakeFiles/libc.dir/prx/libc/src
+          for stream in LibcxxIstringstreamVtable LibcxxOstringstreamVtable; do
+            if cmake --build build --parallel 4 --target "$objects/$stream.cpp.o" > "$stream-main.log" 2>&1; then
+              cat "$stream-main.log"
+              exit 1
+            fi
+            cat "$stream-main.log"
+            test "$(grep -Ec "$stream.cpp:[0-9]+:[0-9]+: error: variable does not have a constant initializer" "$stream-main.log")" = 4
+            grep -F 'indexing of array without known bound is not allowed in a constant expression' "$stream-main.log"
+          done
+          git restore --source="$candidate" -- "${files[@]}"
+          git diff --exit-code "$candidate" -- CMakeLists.txt cmake core 3rdparty
+          cmake --build build --parallel 4 --target \
+            "$objects/LibcxxIstringstreamVtable.cpp.o" "$objects/LibcxxOstringstreamVtable.cpp.o" "$objects/exception/Exports.cpp.o"
+      - name: Verify stream and dynamic-cast behavior
+        shell: bash
+        run: |
+          set -euo pipefail
+          cmake --build build --parallel 4 --target \
+            guest_libcxx_istringstream_vtable_tests guest_libcxx_ostringstream_vtable_tests guest_dynamic_cast_tests
+          ctest --test-dir build --output-on-failure --no-tests=error \
+            -R '^(guest_libcxx_(i|o)stringstream_vtable|guest_dynamic_cast)$'
+
