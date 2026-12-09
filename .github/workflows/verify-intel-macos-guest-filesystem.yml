@@ -1,7 +1,7 @@
 name: Verify guest filesystem on Intel macOS
 on:
   push:
-    branches: [verify/intel-macos-filesystem-after-rtti]
+    branches: [verify/intel-macos-filesystem-stack]
 permissions:
   contents: read
 jobs:
@@ -23,9 +23,9 @@ jobs:
           uname -m
           sw_vers
           xcrun clang++ --version
-          test "$(git rev-parse HEAD~2)" = "6dec15d04a6d61c92867a348c0d0565246d7e28c"
-          test "$(git rev-parse HEAD^)" = "1e29b252859bdcdcf0308ffe9bb1227868ae52be"
-          git diff --exit-code HEAD^ HEAD -- CMakeLists.txt cmake core 3rdparty
+          test "$(git rev-parse HEAD~3)" = "6dec15d04a6d61c92867a348c0d0565246d7e28c"
+          test "$(git rev-parse HEAD~2)" = "1e29b252859bdcdcf0308ffe9bb1227868ae52be"
+          git diff --exit-code HEAD~2 HEAD -- CMakeLists.txt cmake core 3rdparty
           git submodule update --init --recursive --depth 1 --jobs 4
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON -DCMAKE_OSX_ARCHITECTURES=x86_64
       - name: Build and run the guest filesystem CTest
@@ -38,7 +38,23 @@ jobs:
         if: failure()
         shell: bash
         run: |
-          executable=build/core/libs/prx/libkernel/guest_filesystem_tests
-          if [[ -x "$executable" ]]; then
-            LLDB_USE_NATIVE_PDB_READER=0 lldb --batch -o run -o 'thread backtrace' -- "$executable" || true
-          fi
+          set -euo pipefail
+          ctest --test-dir build --show-only=json-v1 -R '^guest_filesystem$' > guest-filesystem-ctest.json
+          python3 - <<'PYTHON'
+          import json, os, subprocess
+          from pathlib import Path
+          data = json.loads(Path('guest-filesystem-ctest.json').read_text())
+          test, = data['tests']
+          properties = {p['name']: p['value'] for p in test['properties']}
+          command = test['command']
+          print(command, properties, flush=True)
+          assert Path(command[0]).is_file(), command
+          env = dict(os.environ)
+          for entry in properties.get('ENVIRONMENT', []):
+              name, separator, value = entry.partition('=')
+              if separator:
+                  env[name] = value
+          subprocess.run(['lldb', '--batch', '-o', 'settings set target.disable-aslr false',
+                          '-o', 'run', '-o', 'thread backtrace all', '--', *command],
+                         cwd=properties.get('WORKING_DIRECTORY'), env=env, check=True)
+          PYTHON
