@@ -1,0 +1,53 @@
+name: Inspect Darwin loopback refusal with a reserved port
+on:
+  push:
+    branches: [verify/darwin-loopback-reservation]
+permissions:
+  contents: read
+jobs:
+  native:
+    if: github.repository == 'mcarkade/AnyPS5'
+    runs-on: macos-15-intel
+    timeout-minutes: 5
+    steps:
+      - name: Compare native TCP socket states
+        run: |
+          sw_vers
+          uname -m
+          sysctl net.inet.tcp.blackhole || true
+          python3 - <<'PYTHON'
+          import socket
+          import time
+
+          for mode in ("unbound", "bound", "bound-reuse", "shutdown-read", "shutdown-write", "shutdown-both", "listen"):
+              with socket.socket() as guard:
+                  if mode == "bound-reuse":
+                      guard.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+                  guard.bind(("127.0.0.1", 0))
+                  addr = guard.getsockname()
+                  if mode == "unbound":
+                      guard.close()
+                  if mode == "listen":
+                      guard.listen()
+                  if mode.startswith("shutdown-"):
+                      how = {"shutdown-read": socket.SHUT_RD, "shutdown-write": socket.SHUT_WR,
+                             "shutdown-both": socket.SHUT_RDWR}[mode]
+                      try:
+                          guard.shutdown(how)
+                      except OSError as exc:
+                          print(f"{mode}: shutdown errno={exc.errno}")
+                  with socket.socket() as contender:
+                      try:
+                          contender.bind(addr)
+                          print(f"{mode}: competing bind succeeded")
+                      except OSError as exc:
+                          print(f"{mode}: competing bind errno={exc.errno}")
+                  with socket.socket() as client:
+                      client.settimeout(1)
+                      started = time.monotonic()
+                      try:
+                          client.connect(addr)
+                          print(f"{mode}: connected in {time.monotonic() - started:.3f}s")
+                      except OSError as exc:
+                          print(f"{mode}: {type(exc).__name__} errno={exc.errno} after {time.monotonic() - started:.3f}s")
+          PYTHON
