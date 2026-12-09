@@ -24,19 +24,10 @@ class BoundedBlobReader extends BlobReader {
 }
 
 
-function utf8Length(value) {
-  let length = 0;
-  for (const character of value) {
-    const code = character.codePointAt(0);
-    length += code < 0x80 ? 1 : code < 0x800 ? 2 : code < 0x10000 ? 3 : 4;
-  }
-  return length;
-}
-
 export function validPath(name, locale = "en") {
   if (!name || name.includes("\\") || /[\x00-\x1f<>:"|?*]/u.test(name)) throw new Error(translate(locale, "unsafeZipPath", { name }));
   const parts = name.replace(/\/$/u, "").split("/");
-  if (parts.some(part => !part || part === "." || part === ".." || utf8Length(part) > 255 || /[. ]$/u.test(part) || /^(con|conin\$|conout\$|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³]) *(?:\.|$)/iu.test(part))) throw new Error(translate(locale, "unsafeZipPath", { name }));
+  if (parts.some(part => !part || part === "." || part === ".." || /[. ]$/u.test(part) || /^(con|conin\$|conout\$|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³]) *(?:\.|$)/iu.test(part))) throw new Error(translate(locale, "unsafeZipPath", { name }));
   return name;
 }
 
@@ -210,19 +201,14 @@ export class Archive {
       const wrapper = prefix + first + "/";
       if (!files.every(entry => entry.filename.startsWith(wrapper))) break;
       if (["sce_sys", "sce_module", "sce_modules", "prx"].includes(first)) {
-        const hasMetadata = files.some(entry => entry.filename.startsWith(wrapper + "sce_sys/"));
-        const pickedRoot = prefix === "" && this.reader instanceof FolderReader;
-        if (!hasMetadata && !pickedRoot) break;
+        if (!files.some(entry => entry.filename.startsWith(wrapper + "sce_sys/"))) break;
         let executableCount = 0;
-        let executableName;
         for (const entry of files) {
-          const name = entry.filename.slice(wrapper.length);
-          if (!name.includes("/") && isElf(await headerBytes(entry))) {
-            executableName = name;
+          if (!entry.filename.slice(wrapper.length).includes("/") && isElf(await headerBytes(entry))) {
             if (++executableCount > 1) break;
           }
         }
-        if (executableCount !== 1 || (!hasMetadata && executableName.toLowerCase() !== "eboot.bin")) break;
+        if (executableCount !== 1) break;
       }
       prefix = wrapper;
     }
@@ -264,10 +250,10 @@ export class Archive {
     this.windowsSelectedBytes = this.selectedBytes + (this.icon?.entry.uncompressedSize ?? 0);
     if (this.selectedBytes > CONVERSION_LIMIT) throw new Error(translate(locale, "conversionTooLargeStatic"));
     const warnings = [];
-    if (!this.files.some(item => item.name.startsWith("sce_sys/"))) warnings.push({ key: "warnSceSysMissing" });
-    else if (!this.icon) warnings.push({ key: "warnIconMissing" });
-    if (!this.modules.length && !moduleDirs.some(present)) warnings.push({ key: "warnModulesMissing" });
-    if (selfModules.length > 0) warnings.push({ key: "warnSelfModuleSkipped", values: { names: selfModules.join(", ") } });
+    if (!this.files.some(item => item.name.startsWith("sce_sys/"))) warnings.push(translate(locale, "warnSceSysMissing"));
+    else if (!this.icon) warnings.push(translate(locale, "warnIconMissing"));
+    if (!this.modules.length && !moduleDirs.some(present)) warnings.push(translate(locale, "warnModulesMissing"));
+    if (selfModules.length > 0) warnings.push(translate(locale, "warnSelfModuleSkipped", { names: selfModules.join(", ") }));
     this.totalBytes = total;
     return { name: this.executable.name, files: files.length, modules: this.modules.length, totalBytes: total, selectedBytes: this.selectedBytes, windowsSelectedBytes: this.windowsSelectedBytes, windowsIconTooLarge: (this.icon?.entry.uncompressedSize ?? 0) > ICON_LIMIT, root: prefix, warnings };
   }
