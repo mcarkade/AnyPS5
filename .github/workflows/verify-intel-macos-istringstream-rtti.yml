@@ -14,7 +14,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 3
+          fetch-depth: 4
           persist-credentials: false
       - name: Configure and compare Apple Clang builds
         shell: bash
@@ -23,27 +23,30 @@ jobs:
           test "$(uname -m)" = x86_64
           sw_vers
           xcrun clang++ --version
-          test "$(git rev-parse HEAD~2)" = '89c13f8fdc482043218af908e01293d840c3672e'
-          test "$(git rev-parse HEAD^)" = '4595e51d46604d7128f717cde6317a67f18d9520'
+          base=89c13f8fdc482043218af908e01293d840c3672e
+          candidate=4595e51d46604d7128f717cde6317a67f18d9520
+          test "$(git rev-parse "$candidate^")" = "$base"
+          git diff --exit-code "$candidate" HEAD -- CMakeLists.txt cmake core 3rdparty
           files=(
             core/libs/prx/libc/src/exception/TypeInfoVtable.hpp
             core/libs/prx/libc/src/LibcxxIstringstreamVtable.cpp
             core/libs/prx/libc/src/exception/TypeInfo.cpp
           )
-          git restore --source=HEAD~2 -- "${files[@]}"
-          git diff --exit-code HEAD~2 -- CMakeLists.txt cmake core 3rdparty
+          git restore --source="$base" -- "${files[@]}"
+          git diff --exit-code "$base" -- CMakeLists.txt cmake core 3rdparty
           git submodule update --init --recursive --depth 1 --jobs 4
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON -DCMAKE_OSX_ARCHITECTURES=x86_64
           stream=core/libs/CMakeFiles/libc.dir/prx/libc/src/LibcxxIstringstreamVtable.cpp.o
-          typeinfo=core/libs/CMakeFiles/libc.dir/prx/libc/src/exception/TypeInfo.cpp.o
+          typeinfo=core/libs/CMakeFiles/libc.dir/prx/libc/src/exception/Exports.cpp.o
+          ninja -C build -t query "$stream" "$typeinfo"
           if cmake --build build --parallel 4 --target "$stream" > main-build.log 2>&1; then
             cat main-build.log
             exit 1
           fi
           cat main-build.log
           grep -E 'LibcxxIstringstreamVtable.cpp:[0-9]+:[0-9]+: error: variable does not have a constant initializer' main-build.log
-          git restore --source=HEAD^ -- "${files[@]}"
-          git diff --exit-code HEAD^ -- CMakeLists.txt cmake core 3rdparty
+          git restore --source="$candidate" -- "${files[@]}"
+          git diff --exit-code "$candidate" -- CMakeLists.txt cmake core 3rdparty
           cmake --build build --parallel 4 --target "$stream" "$typeinfo"
       - name: Run the istringstream and dynamic cast CTests
         shell: bash
