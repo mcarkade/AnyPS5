@@ -14,6 +14,7 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#include <prx/libc/include/HostExecutable.hpp>
 #endif
 
 namespace Cli {
@@ -35,7 +36,8 @@ int Autorun(const std::string& absPath, bool toWindows) {
     STARTUPINFOW startup{};
     startup.cb = sizeof(startup);
     PROCESS_INFORMATION process{};
-    if (!CreateProcessW(path.c_str(), command.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &startup, &process)) {
+    const auto directory = HostExecutable::LaunchDirectory("Autorun");
+    if (!CreateProcessW(path.c_str(), command.data(), nullptr, nullptr, FALSE, 0, nullptr, directory.c_str(), &startup, &process)) {
         const unsigned long runError = GetLastError();
         throw Domain::RelinkerException("Cannot run the output executable: " + absPath + " (error " + std::to_string(runError) + ")");
     }
