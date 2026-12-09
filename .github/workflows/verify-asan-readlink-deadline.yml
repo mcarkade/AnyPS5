@@ -1,0 +1,103 @@
+name: Verify Linux ASan readlink test deadline
+on:
+  push:
+    branches: [verify/asan-readlink-deadline]
+permissions:
+  contents: read
+jobs:
+  readlink:
+    if: github.repository == 'mcarkade/AnyPS5'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      ASAN_OPTIONS: detect_leaks=0
+      UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+      APS5_SKIP_TIMING_TESTS: 1
+      SANITIZER_FLAGS: -g1 -fsanitize=undefined -fno-sanitize=vptr
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Configure and build the named test on pinned main
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 240e1841ba11bfbdc256f54e59ae06346f781d97
+          git diff --exit-code HEAD^ HEAD -- core cmake CMakeLists.txt 3rdparty
+          gcc --version
+          git submodule update --init --recursive --depth 1 --jobs 6
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ninja-build libx11-dev libxext-dev libxrandr-dev libasound2-dev libpulse-dev mesa-vulkan-drivers
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON \
+            -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++ -DANYPS5_ENABLE_ASAN=ON \
+            "-DCMAKE_C_FLAGS=$SANITIZER_FLAGS" "-DCMAKE_CXX_FLAGS=$SANITIZER_FLAGS" \
+            '-DANYPS5_AGC_EXECUTION_TESTS=F16ToF32Unpack;F64FmaSubnormals;RegistrationPrepareShutdown'
+          cmake --build build --target guest_kernel_sys_paths_tests --parallel 4
+      - name: Compare only the CTest deadline
+        shell: bash
+        run: |
+          set -euo pipefail
+          pattern='^guest_kernel_sys_paths_readlink_remounts(_patched)?$'
+          ctest --test-dir build -R "$pattern" --show-only=json-v1 > baseline-registration.json
+          baseline=0
+          ctest --test-dir build -R "$pattern" --parallel 4 --timeout 300 --no-tests=error \
+            --output-on-failure --output-junit "$PWD/baseline.xml" || baseline=$?
+          echo "baseline ctest exit: $baseline"
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("core/libs/CMakeLists.txt")
+          s = p.read_text()
+          before = '''        set_tests_properties(guest_kernel_sys_paths_readlink_remounts guest_kernel_sys_paths_readlink_remounts_patched
+                  PROPERTIES SKIP_RETURN_CODE 77)
+          '''
+          after = before + '''        if(ANYPS5_ENABLE_ASAN)
+                      set_tests_properties(guest_kernel_sys_paths_readlink_remounts guest_kernel_sys_paths_readlink_remounts_patched
+                          PROPERTIES TIMEOUT 60)
+                  endif()
+          '''
+          assert s.count(before) == 1
+          p.write_text(s.replace(before, after))
+          PY
+          git diff --check
+          git diff -- core/libs/CMakeLists.txt
+          cmake -S . -B build
+          ctest --test-dir build -R "$pattern" --show-only=json-v1 > candidate-registration.json
+          candidate=0
+          ctest --test-dir build -R "$pattern" --parallel 4 --timeout 300 --no-tests=error \
+            --output-on-failure --output-junit "$PWD/candidate.xml" || candidate=$?
+          echo "candidate ctest exit: $candidate"
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          before = json.loads(Path("baseline-registration.json").read_text())["tests"]
+          after = json.loads(Path("candidate-registration.json").read_text())["tests"]
+          assert len(before) == len(after) == 2
+          for first, second in zip(before, after):
+              assert first["name"] == second["name"] and first["command"] == second["command"]
+              props = {p["name"]: p["value"] for p in first["properties"]}
+              fixed = {p["name"]: p["value"] for p in second["properties"]}
+              assert props["TIMEOUT"] == 20 and fixed == dict(props, TIMEOUT=60), (props, fixed)
+          results = []
+          for mode in ("baseline", "candidate"):
+              cases = list(ET.parse(mode + ".xml").iter("testcase"))
+              assert len(cases) == 2, cases
+              for test in cases:
+                  failures = [f.get("message", "") for f in test.findall("failure")]
+                  print(mode, test.get("name"), test.get("status"), test.get("time"), failures)
+                  results.append((mode, test, failures))
+          assert any(mode == "baseline" and "Timeout" in failures for mode, test, failures in results), "No baseline timeout reproduced"
+          for mode, test, failures in results:
+              if mode == "candidate":
+                  assert test.get("status") == "run" and not failures and test.find("skipped") is None, test.attrib
+          PY
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: readlink-deadline-results
+          path: |
+            baseline*.xml
+            candidate*.xml
+            *-registration.json
+
