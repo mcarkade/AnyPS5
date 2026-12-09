@@ -1,0 +1,73 @@
+name: Verify anonymous pipe sync on Intel macOS
+on:
+  push:
+    branches: [verify/intel-macos-fsync-pipe]
+permissions:
+  contents: read
+jobs:
+  guest-filesystem:
+    if: github.repository == 'mcarkade/AnyPS5'
+    runs-on: macos-15-intel
+    timeout-minutes: 65
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_16.4.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 5
+          persist-credentials: false
+      - name: Reproduce the pipe sync assertion with current-main filesystem sources
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = x86_64
+          sw_vers
+          xcrun clang++ --version
+          base=240e1841ba11bfbdc256f54e59ae06346f781d97
+          working_base=1fbb5a7723be054fec5a1196aa32e103f68596d5
+          paired_source=3858b402c429241f917dec17365f2171def41ac2
+          file=core/libs/prx/libkernel/File/src/Stdio.cpp
+          test "$(git rev-parse HEAD^)" = "$paired_source"
+          git diff --exit-code "$base" "$working_base" -- "$file" core/libs/tests/GuestFilesystem.cpp
+          git diff --exit-code "$paired_source" HEAD -- CMakeLists.txt cmake core 3rdparty
+          git restore --source="$working_base" -- "$file"
+          git diff --exit-code "$working_base" -- CMakeLists.txt cmake core 3rdparty
+          git submodule update --init --recursive --depth 1 --jobs 4
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON -DCMAKE_OSX_ARCHITECTURES=x86_64 -DCMAKE_CXX_FLAGS=-gline-tables-only
+          cmake --build build --parallel 4 --target guest_filesystem_tests
+          if ctest --test-dir build --output-on-failure --no-tests=error -R '^guest_filesystem$' > baseline.log 2>&1; then
+            cat baseline.log
+            exit 1
+          fi
+          cat baseline.log
+          grep -F 'Subprocess aborted' baseline.log
+          ctest --test-dir build --show-only=json-v1 -R '^guest_filesystem$' > test.json
+          python3 - <<'PYTHON'
+          import json, os, subprocess
+          from pathlib import Path
+
+          test, = json.loads(Path("test.json").read_text())["tests"]
+          props = {prop["name"]: prop["value"] for prop in test["properties"]}
+          env = os.environ.copy()
+          for entry in props.get("ENVIRONMENT", []):
+              key, sep, value = entry.partition("=")
+              if sep:
+                  env[key] = value
+          command = ["lldb", "--batch", "-o", "settings set target.disable-aslr false",
+                     "--one-line-on-crash", "thread backtrace all", "-o", "run", "--", *test["command"]]
+          result = subprocess.run(command, cwd=props.get("WORKING_DIRECTORY"), env=env, stdout=subprocess.PIPE,
+                                  stderr=subprocess.STDOUT, text=True)
+          print(result.stdout, end="")
+          source = Path("core/libs/tests/GuestFilesystem.cpp").read_text().splitlines()
+          line, = [i for i, text in enumerate(source, start=1)
+                   if "Require(fsync_nid_postfix(end) == -1 && *__error_nid_postfix() == 22);" in text]
+          assert f"GuestFilesystem.cpp:{line}:" in result.stdout, result.stdout
+          PYTHON
+      - name: Verify the same CTest with the candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          git restore --source=HEAD -- core/libs/prx/libkernel/File/src/Stdio.cpp
+          git diff --exit-code HEAD -- CMakeLists.txt cmake core 3rdparty
+          cmake --build build --parallel 4 --target guest_filesystem_tests
+          ctest --test-dir build --output-on-failure --no-tests=error --repeat until-fail:3 -R '^guest_filesystem$'
