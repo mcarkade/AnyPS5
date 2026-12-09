@@ -1,0 +1,73 @@
+name: Verify Windows Autorun keeps a long working directory
+on:
+  push:
+    branches: [verify/windows-autorun-long-cwd-25cc2277]
+permissions:
+  contents: read
+jobs:
+  paired:
+    if: github.repository == 'mcarkade/AnyPS5'
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      WINLIBS_RELEASE: 15.2.0posix-14.0.0-ucrt-r7
+      WINLIBS_ZIP: winlibs-x86_64-posix-seh-gcc-15.2.0-mingw-w64ucrt-14.0.0-r7.zip
+      WINLIBS_SHA256: cb2fbad6162540cdf5e1facdce08d4dac359e8cf64f7f696a99274291763b815
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 3
+          persist-credentials: false
+      - name: Install the project's pinned Windows compiler
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --retry 3 -fsSL -o "$RUNNER_TEMP/winlibs.zip" "https://github.com/brechtsanders/winlibs_mingw/releases/download/$WINLIBS_RELEASE/$WINLIBS_ZIP"
+          echo "$WINLIBS_SHA256  $RUNNER_TEMP/winlibs.zip" | sha256sum -c -
+          7z x "$RUNNER_TEMP/winlibs.zip" "-o$RUNNER_TEMP/winlibs" > /dev/null
+          echo "$(cygpath -w "$RUNNER_TEMP/winlibs/mingw64/bin")" >> "$GITHUB_PATH"
+      - name: Compare the Windows Autorun implementation on the same NTFS fixture
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $base = '25cc22771729118b00cde2ab95170d2e43801daf'
+          $candidate = '5d55c8e3b5b3180de8a2c9af0fb847462dc8576a'
+          if ((git rev-parse HEAD^) -ne $candidate -or (git rev-parse HEAD^^) -ne $base) {
+            throw 'Unexpected verification history'
+          }
+          git diff --exit-code $candidate HEAD -- CMakeLists.txt cmake core docs
+          $paths = @(git diff --name-only $base $candidate)
+          $drive = ([IO.Path]::GetPathRoot($env:RUNNER_TEMP))[0]
+          if ((Get-Volume -DriveLetter $drive).FileSystem -ne 'NTFS') {
+            throw 'The hosted evidence fixture is outside NTFS'
+          }
+          fsutil 8dot3name query "${drive}:"
+          reg query 'HKLM\SYSTEM\CurrentControlSet\Control\FileSystem' /v LongPathsEnabled
+          $probe = Join-Path $env:RUNNER_TEMP 'autorun-probe'
+          New-Item -ItemType Directory -Path $probe | Out-Null
+          $rc = Join-Path $probe 'manifest.rc'
+          $manifest = (Join-Path $PWD 'cmake\WindowsManifest.manifest').Replace('\','/')
+          Set-Content -LiteralPath $rc -Value ('1 24 "' + $manifest + '"') -Encoding ascii
+          $res = Join-Path $probe 'manifest.o'
+          windres $rc $res
+          function Build-Probe($side) {
+            $exe = Join-Path $probe "$side.exe"
+            g++ -std=c++20 -DNOMINMAX -O2 -static -Icore/relinker/cli/include -Icore/relinker/io/include -Icore/relinker/domain/include -Icore/libs .github/probes/AutorunLongCwdProbe.cpp core/relinker/cli/src/Autorun.cpp core/relinker/io/src/NativePath.cpp $res -o $exe
+          }
+          git restore "--source=$base" -- $paths
+          git diff --exit-code $base -- CMakeLists.txt cmake core docs
+          Build-Probe baseline
+          & (Join-Path $probe 'baseline.exe') baseline
+          git restore "--source=$candidate" -- $paths
+          git diff --exit-code $candidate -- CMakeLists.txt cmake core docs
+          Build-Probe candidate
+          1..3 | ForEach-Object { & (Join-Path $probe 'candidate.exe') candidate }
+      - name: Build and test the Windows relinker
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          cmake -S . -B build-relinker -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER=g++ -DANYPS5_RELINKER_ONLY=ON -DBUILD_TESTING=ON
+          cmake --build build-relinker --parallel 3
+          ctest --test-dir build-relinker --output-on-failure --parallel 3 --no-tests=error
