@@ -1,0 +1,76 @@
+name: Verify Windows UNC name access
+on:
+  push:
+    branches: [verify/windows-unc-redundant-name-lookups]
+permissions:
+  contents: read
+jobs:
+  paired:
+    if: github.repository == 'mcarkade/AnyPS5'
+    runs-on: windows-latest
+    timeout-minutes: 40
+    env:
+      WINLIBS_RELEASE: 15.2.0posix-14.0.0-ucrt-r7
+      WINLIBS_ZIP: winlibs-x86_64-posix-seh-gcc-15.2.0-mingw-w64ucrt-14.0.0-r7.zip
+      WINLIBS_SHA256: cb2fbad6162540cdf5e1facdce08d4dac359e8cf64f7f696a99274291763b815
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 3
+          persist-credentials: false
+      - name: Install the project's pinned Windows compiler
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --retry 3 -fsSL -o "$RUNNER_TEMP/winlibs.zip" "https://github.com/brechtsanders/winlibs_mingw/releases/download/$WINLIBS_RELEASE/$WINLIBS_ZIP"
+          echo "$WINLIBS_SHA256  $RUNNER_TEMP/winlibs.zip" | sha256sum -c -
+          7z x "$RUNNER_TEMP/winlibs.zip" "-o$RUNNER_TEMP/winlibs" > /dev/null
+          echo "$(cygpath -w "$RUNNER_TEMP/winlibs/mingw64/bin")" >> "$GITHUB_PATH"
+      - name: Compare unnecessary and required name lookups
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $before = '261b9ef9d8c3bcc474e5196014f94791bdd02c6f'
+          $candidate = '7060fe85a9fbc55e7034440fcab3b8101f055823'
+          if ((git rev-parse HEAD^) -ne $candidate -or (git rev-parse HEAD^^) -ne $before) {
+            throw 'Unexpected verification commits'
+          }
+          $files = @(git diff --name-only $before $candidate)
+          $native = 'core/relinker/io/src/NativePath.cpp'
+          $root = Join-Path $env:RUNNER_TEMP 'anyps5-unc-name-access'
+          $share = 'AnyPS5NameProof'
+          $unc = '\\localhost\AnyPS5NameProof'
+          $owner = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
+          New-Item -ItemType Directory -Path $root | Out-Null
+          New-SmbShare -Name $share -Path $root -FullAccess $owner -ErrorAction Stop | Out-Null
+          try {
+            python .github/verify-unc-name-access.py prepare "$root" "$unc"
+            $cli = "$PWD/build-relinker/core/relinker/relinker.exe"
+            $restricted = Join-Path $root 'restricted'
+            $originalAcl = Get-Acl $restricted
+            $restrictedAcl = Get-Acl $restricted
+            $deny = [System.Security.AccessControl.FileSystemAccessRule]::new($owner, 'ReadAttributes, ListDirectory', 'None', 'None', 'Deny')
+            $restrictedAcl.AddAccessRule($deny)
+            git restore "--source=$before" -- $files
+            git diff --exit-code $before -- CMakeLists.txt cmake core 3rdparty
+            cmake -S . -B build-relinker -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER=g++ -DANYPS5_RELINKER_ONLY=ON -DBUILD_TESTING=ON
+            cmake --build build-relinker --parallel 3 --target relinker
+            Set-Acl $restricted $restrictedAcl
+            try { python .github/verify-unc-name-access.py acl-old "$root" "$unc" "$cli" } finally { Set-Acl $restricted $originalAcl }
+            python .github/inject-unc-name-denial.py
+            cmake --build build-relinker --parallel 3 --target relinker
+            python .github/verify-unc-name-access.py fault-old "$root" "$unc" "$cli"
+            git restore "--source=$candidate" -- $files
+            cmake --build build-relinker --parallel 3 --target relinker
+            python .github/verify-unc-name-access.py fault-fixed "$root" "$unc" "$cli"
+            git restore "--source=$candidate" -- $native
+            git diff --exit-code $candidate -- CMakeLists.txt cmake core 3rdparty
+            cmake --build build-relinker --parallel 3
+            Set-Acl $restricted $restrictedAcl
+            try { python .github/verify-unc-name-access.py acl-fixed "$root" "$unc" "$cli" } finally { Set-Acl $restricted $originalAcl }
+            ctest --test-dir build-relinker --output-on-failure --timeout 120 --parallel 4 --no-tests=error --repeat until-pass:3
+          } finally {
+            Remove-SmbShare -Name $share -Force
+          }
