@@ -1,0 +1,108 @@
+name: Measure sanitizer readlink and loopback test failures
+on:
+  push:
+    branches: [verify/asan-regressions-570abbae]
+permissions:
+  contents: read
+env:
+  CONFIGURE: >-
+    -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON
+    -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++
+    -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+    -DANYPS5_ENABLE_ASAN=ON
+  SANITIZER_FLAGS: -g1 -fsanitize=undefined -fno-sanitize=vptr
+  ASAN_OPTIONS: detect_leaks=0
+  UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+  APS5_SKIP_TIMING_TESTS: 1
+jobs:
+  paired:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - id: submodules
+        name: Verify the source and key the submodules
+        run: |
+          test "$(git rev-parse HEAD^)" = "570abbae80396d14401bef7e286dd9b5f8e385bf"
+          test "$(git diff --name-only HEAD^ HEAD)" = ".github/workflows/verify-asan-regressions.yml"
+          echo "key=$(git ls-files -s | awk '$1 == "160000" { print $2, $4 }' | cat - .gitmodules | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
+          echo "ffmpeg=$(git rev-parse HEAD:3rdparty/ffmpeg-core)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@v6
+        with:
+          path: ${{ runner.temp }}/submodule-gitdirs.tar
+          key: submodule-gitdirs-${{ runner.os }}-${{ steps.submodules.outputs.key }}
+      - name: Check out the pinned submodules
+        run: |
+          if [ -f "$RUNNER_TEMP/submodule-gitdirs.tar" ]; then tar -xf "$RUNNER_TEMP/submodule-gitdirs.tar"; fi
+          git submodule update --init --recursive --depth 1 --jobs 8
+      - name: Install the upstream sanitizer dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ninja-build libx11-dev libxext-dev libxrandr-dev libasound2-dev libpulse-dev mesa-vulkan-drivers
+      - uses: hendrikmuhs/ccache-action@v1.2.26
+        with:
+          key: sanitizers
+          max-size: 2G
+          save: false
+      - uses: actions/cache/restore@v6
+        with:
+          path: build/externals
+          key: ffmpeg-sanitizers-${{ runner.os }}-${{ steps.submodules.outputs.ffmpeg }}
+      - name: Build the two registered test targets
+        run: |
+          cmake -S . -B build $CONFIGURE "-DCMAKE_C_FLAGS=$SANITIZER_FLAGS" "-DCMAKE_CXX_FLAGS=$SANITIZER_FLAGS" "-DANYPS5_AGC_EXECUTION_TESTS=F16ToF32Unpack;F64FmaSubnormals;RegistrationPrepareShutdown"
+          python3 tools/check_test_registration.py build
+          cmake --build build --target guest_kernel_sys_paths_tests guest_select_urgent_data_tests --parallel 3
+      - name: Run the original tests and measure completion with a diagnostic deadline
+        run: |
+          set -euo pipefail
+          evidence="$RUNNER_TEMP/evidence"
+          mkdir -p "$evidence"
+          remount='^guest_kernel_sys_paths_readlink_remounts(_patched)?$'
+          controls='^guest_kernel_sys_paths_readlink(at)?_limits(_patched)?$'
+          urgent='^guest_select_urgent_data$'
+          selection="$remount|$urgent|$controls"
+          if unshare --user --mount -- true; then echo 'Namespace preflight passed.'; else echo 'Namespace preflight failed. CTest will report whether it skips both remount cases.'; fi
+          ctest --test-dir build -R "$selection" --parallel 4 --timeout 300 --repeat until-fail:3 --output-on-failure --output-log "$evidence/original.log" --output-junit "$evidence/original.xml" || echo "::notice::Original test selection returned $?"
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path("core/libs/CMakeLists.txt")
+          text = path.read_text()
+          before = 'guest_kernel_sys_paths_readlink_remounts_patched\n            PROPERTIES SKIP_RETURN_CODE 77)'
+          assert text.count(before) == 1
+          path.write_text(text.replace(before, before.replace('SKIP_RETURN_CODE 77', 'SKIP_RETURN_CODE 77 TIMEOUT 90')))
+          PY
+          cmake -S . -B build
+          ctest --test-dir build -R "$remount" --parallel 2 --timeout 300 --repeat until-fail:3 --output-on-failure --output-log "$evidence/remount-timing.log" --output-junit "$evidence/remount-timing.xml"
+      - name: Record the assertion site in the urgent-data test
+        if: ${{ !cancelled() && steps.submodules.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          evidence="$RUNNER_TEMP/evidence"
+          if [ ! -f "$evidence/original.xml" ]; then exit 0; fi
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path("core/libs/tests/GuestSelectUrgentData.cpp")
+          text = path.read_text()
+          before = "static void Require(bool value) { if (!value) std::abort(); }"
+          assert text.count(before) == 1
+          after = (
+              "static void Require(bool value, std::source_location where = std::source_location::current()) {\n"
+              "    if (value) return;\n"
+              '    std::fprintf(stderr, "Assertion failed at %s:%u\\n", where.file_name(), where.line());\n'
+              "    std::abort();\n"
+              "}"
+          )
+          path.write_text(text.replace(before, "#include <cstdio>\n#include <source_location>\n" + after))
+          PY
+          cmake --build build --target guest_select_urgent_data_tests --parallel 2
+          ctest --test-dir build -R '^guest_select_urgent_data$' --repeat until-fail:35 --output-on-failure --output-log "$evidence/urgent-assertion.log" --output-junit "$evidence/urgent-assertion.xml"
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: paired-sanitizer-tests
+          path: ${{ runner.temp }}/evidence
+          if-no-files-found: ignore
