@@ -24,7 +24,7 @@ jobs:
           ref: 368f82528645a54fb793d4d04e342629a3f51346
           path: _pages-deploy
           persist-credentials: false
-      - run: npm ci --prefix _pages-deploy --omit=dev --ignore-scripts --no-audit --no-fund
+      - run: npm ci --prefix _pages-deploy --ignore-scripts --no-audit --no-fund
       - run: |
           mkdir pages-fixture
           echo '<title>Pages artifact lookup fixture</title>' > pages-fixture/index.html
@@ -56,7 +56,7 @@ jobs:
           ref: 368f82528645a54fb793d4d04e342629a3f51346
           path: _pages-deploy
           persist-credentials: false
-      - run: npm ci --prefix _pages-deploy --omit=dev --ignore-scripts --no-audit --no-fund
+      - run: npm ci --prefix _pages-deploy --ignore-scripts --no-audit --no-fund
       - uses: ./.github/actions/verify-pages-lookup
         with:
           artifact: pages-probe-${{ matrix.attempt }}
