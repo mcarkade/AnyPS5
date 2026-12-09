@@ -1,0 +1,45 @@
+name: Compare relinker executable-module operand handling
+on:
+  push:
+    branches: [verify/relinker-module-option-operand]
+permissions:
+  contents: read
+jobs:
+  cli:
+    if: github.repository == 'mcarkade/AnyPS5'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 3
+          persist-credentials: false
+      - name: Compare exact revisions in the relinker and CTest
+        shell: bash
+        run: |
+          set -euo pipefail
+          base=7e2d9b2b238723b9d81d02c0116a5005c6b81e70
+          candidate=71438ed542a4162d3d9acc452bc42508b17e7921
+          parser=core/relinker/cli/src/CliArgs.cpp
+          fixture=core/relinker/cli/tests/CliArgsTests.cpp
+          test "$(git rev-parse HEAD^)" = "$candidate"
+          test "$(git rev-parse HEAD~2)" = "$base"
+          git restore --source="$base" -- "$parser"
+          git diff --exit-code "$base" -- CMakeLists.txt cmake core 3rdparty ":(exclude)$fixture"
+          cmake -S . -B build-relinker -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER=g++ -DANYPS5_RELINKER_ONLY=ON -DBUILD_TESTING=ON
+          cmake --build build-relinker --parallel 4 --target relinker cli_args_tests
+          export PYTHONDONTWRITEBYTECODE=1
+          python3 .github/verify-cli-module-option.py build-relinker/core/relinker/relinker before
+          if ctest --test-dir build-relinker --output-on-failure --no-tests=error -R '^cli_args$' > "$RUNNER_TEMP/cli-baseline.log" 2>&1; then
+            cat "$RUNNER_TEMP/cli-baseline.log"
+            exit 1
+          fi
+          cat "$RUNNER_TEMP/cli-baseline.log"
+          grep -F 'expected an exception for [--executable-module --windows input.elf output.exe]' "$RUNNER_TEMP/cli-baseline.log"
+          controls='^(executable_module_imports_(resolved|unnamed|rejected)|optional_plt)$'
+          ctest --test-dir build-relinker --output-on-failure --no-tests=error -R "$controls"
+          git restore --source="$candidate" -- "$parser"
+          git diff --exit-code "$candidate" -- CMakeLists.txt cmake core 3rdparty
+          cmake --build build-relinker --parallel 4 --target relinker cli_args_tests
+          python3 .github/verify-cli-module-option.py build-relinker/core/relinker/relinker after
+          ctest --test-dir build-relinker --output-on-failure --no-tests=error -R "^cli_args$|${controls}"
