@@ -1,5 +1,7 @@
 name: Verify Windows syntax check source path
-on: workflow_dispatch
+on:
+  push:
+    branches: [verify/windows-syntax-source-operand]
 permissions:
   contents: read
 jobs:
