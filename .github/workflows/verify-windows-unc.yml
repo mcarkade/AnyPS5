@@ -1,0 +1,72 @@
+name: Verify Windows UNC conversion
+on:
+  push:
+    branches: [verify/windows-unc-relinker-ntfs]
+permissions:
+  contents: read
+jobs:
+  paired:
+    if: github.repository == 'mcarkade/AnyPS5'
+    runs-on: windows-latest
+    timeout-minutes: 40
+    env:
+      WINLIBS_RELEASE: 15.2.0posix-14.0.0-ucrt-r7
+      WINLIBS_ZIP: winlibs-x86_64-posix-seh-gcc-15.2.0-mingw-w64ucrt-14.0.0-r7.zip
+      WINLIBS_SHA256: cb2fbad6162540cdf5e1facdce08d4dac359e8cf64f7f696a99274291763b815
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 3
+          persist-credentials: false
+      - name: Install the project's pinned Windows compiler
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --retry 3 -fsSL -o "$RUNNER_TEMP/winlibs.zip" "https://github.com/brechtsanders/winlibs_mingw/releases/download/$WINLIBS_RELEASE/$WINLIBS_ZIP"
+          echo "$WINLIBS_SHA256  $RUNNER_TEMP/winlibs.zip" | sha256sum -c -
+          7z x "$RUNNER_TEMP/winlibs.zip" "-o$RUNNER_TEMP/winlibs" > /dev/null
+          echo "$(cygpath -w "$RUNNER_TEMP/winlibs/mingw64/bin")" >> "$GITHUB_PATH"
+      - name: Verify current main and candidate on local NTFS and loopback UNC
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $base = 'b4a42ae390393470893f3c1b2503a39aa8920590'
+          $candidate = '097f39d4e86790714f6852c226347e71d2e4db1e'
+          if ((git rev-parse HEAD^) -ne $candidate -or (git rev-parse HEAD^^) -ne $base) {
+            throw 'Unexpected validation history'
+          }
+          git diff --exit-code $candidate HEAD -- CMakeLists.txt cmake core 3rdparty
+          $files = @(git diff --name-only $base $candidate)
+          $root = Join-Path $env:RUNNER_TEMP 'anyps5-windows-unc'
+          $share = 'AnyPS5Proof'
+          $unc = '\\localhost\AnyPS5Proof'
+          $owner = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
+          New-Item -ItemType Directory -Path $root | Out-Null
+          New-SmbShare -Name $share -Path $root -FullAccess $owner -ErrorAction Stop | Out-Null
+          try {
+            if ((Get-Volume -DriveLetter ([IO.Path]::GetPathRoot($root)[0])).FileSystem -ne 'NTFS') {
+              throw 'Fixture is outside NTFS'
+            }
+            $sentinel = [guid]::NewGuid().ToString()
+            Set-Content (Join-Path $root 'sentinel') $sentinel
+            if ((Get-Content (Join-Path $unc 'sentinel')) -ne $sentinel) {
+              throw 'The loopback share does not reference the NTFS fixture'
+            }
+            g++ --version
+            cmake --version
+            ctest --version
+            git restore "--source=$base" -- $files
+            git diff --exit-code $base -- CMakeLists.txt cmake core 3rdparty
+            cmake -S . -B build-relinker -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER=g++ -DANYPS5_RELINKER_ONLY=ON -DBUILD_TESTING=ON
+            cmake --build build-relinker --parallel 3
+            python .github/verify-windows-unc.py "$root" "$unc" "$PWD/build-relinker/core/relinker/relinker.exe" main
+            git restore "--source=$candidate" -- $files
+            git diff --exit-code $candidate -- CMakeLists.txt cmake core 3rdparty
+            cmake --build build-relinker --parallel 3
+            ctest --test-dir build-relinker --output-on-failure --timeout 120 --parallel 4 --no-tests=error --repeat until-pass:3
+            python .github/verify-windows-unc.py "$root" "$unc" "$PWD/build-relinker/core/relinker/relinker.exe" candidate
+          } finally {
+            Remove-SmbShare -Name $share -Force
+          }
