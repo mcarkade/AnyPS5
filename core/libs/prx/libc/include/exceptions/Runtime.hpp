@@ -2,6 +2,7 @@
 #define CORE_LIBS_PRX_LIBC_INCLUDE_EXCEPTIONS_RUNTIME_HPP
 
 #include <atomic>
+#include <cstddef>
 #include <typeinfo>
 
 #include "prx/libc/include/exceptions/Unwind.hpp"
@@ -61,6 +62,23 @@ bool APS5_VABI DynamicCastTypeInfo(const __cxxabiv1::__class_type_info* self, st
                                    const __cxxabiv1::__class_type_info* destination, const void* object,
                                    const __cxxabiv1::__class_type_info* source, const void* sourceObject,
                                    __cxxabiv1::__class_type_info::__dyncast_result& result);
+
+struct TypeInfoVtable {
+    std::ptrdiff_t offset;
+    const void* type;
+    void (APS5_VABI *destroy)(std::type_info*);
+    void (APS5_VABI *deleteObject)(std::type_info*);
+    bool (APS5_VABI *isPointer)(const std::type_info*);
+    bool (APS5_VABI *isFunction)(const std::type_info*);
+    bool (APS5_VABI *catchType)(const std::type_info*, const std::type_info*, void**, unsigned);
+    decltype(&UpcastTypeInfo) upcast;
+    decltype(&UpcastTypeInfoResult) upcastResult;
+    decltype(&DynamicCastTypeInfo) dynamicCast;
+    __cxxabiv1::__class_type_info::__sub_kind (APS5_VABI *findPublic)(
+        const __cxxabiv1::__class_type_info*, std::ptrdiff_t, const void*,
+        const __cxxabiv1::__class_type_info*, const void*);
+};
+
 void Release(void*);
 [[noreturn]] void Terminate();
 }
