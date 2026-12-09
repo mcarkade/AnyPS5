@@ -395,7 +395,7 @@ class CheckCompilePathSelectionTests(CheckCompileFixture):
                 self.manifest([{"directory": str(self.build), "file": str(alias),
                                 "arguments": [compiler, "-c", operand, "-o", "unit.o"]}])
                 direct = subprocess.run([compiler, "-fsyntax-only", operand], cwd=self.build,
-                                        capture_output=True, text=True, encoding="utf-8")
+                                        capture_output=True, text=True, encoding="utf-8", errors="replace")
                 result = self.tool("overlay/unit.c")
                 self.assertEqual(result.returncode, direct.returncode, result.stdout + result.stderr + direct.stderr)
                 if direct.returncode == 0:
