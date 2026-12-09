@@ -1,0 +1,58 @@
+name: Verify registered Windows Autorun regression
+on:
+  push:
+    branches: [verify/autorun-registered-long-cwd-v2]
+permissions:
+  contents: read
+jobs:
+  paired:
+    if: github.repository == 'mcarkade/AnyPS5'
+    runs-on: windows-latest
+    timeout-minutes: 40
+    env:
+      WINLIBS_RELEASE: 15.2.0posix-14.0.0-ucrt-r7
+      WINLIBS_ZIP: winlibs-x86_64-posix-seh-gcc-15.2.0-mingw-w64ucrt-14.0.0-r7.zip
+      WINLIBS_SHA256: cb2fbad6162540cdf5e1facdce08d4dac359e8cf64f7f696a99274291763b815
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 4
+          persist-credentials: false
+      - name: Install the project's pinned Windows compiler
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --retry 3 -fsSL -o "$RUNNER_TEMP/winlibs.zip" "https://github.com/brechtsanders/winlibs_mingw/releases/download/$WINLIBS_RELEASE/$WINLIBS_ZIP"
+          echo "$WINLIBS_SHA256  $RUNNER_TEMP/winlibs.zip" | sha256sum -c -
+          7z x "$RUNNER_TEMP/winlibs.zip" "-o$RUNNER_TEMP/winlibs" > /dev/null
+          echo "$(cygpath -w "$RUNNER_TEMP/winlibs/mingw64/bin")" >> "$GITHUB_PATH"
+      - name: Run the registered test against both implementations
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $original = 'd9255a44b1606501b4d890408cf8c8b116428f9b'
+          $pr = 'd392a3466256935bff797e4a9a6519952ad643cd'
+          $test = git rev-parse HEAD^
+          if ((git rev-parse "$test^") -ne $pr -or (git rev-parse "$pr^") -ne $original) { throw 'Unexpected test history' }
+          if ((git diff --name-only $pr $test) -ne 'core/relinker/cli/tests/AutorunExitTests.cpp') { throw 'Unexpected test changes' }
+          $build = Join-Path $env:LOCALAPPDATA 'Temp/anyps5-autorun-registered-proof/build'
+          New-Item -ItemType Directory -Force -Path $build | Out-Null
+          cmake -S . -B $build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER=g++ -DANYPS5_RELINKER_ONLY=ON -DBUILD_TESTING=ON
+          git restore "--source=$original" -- core/relinker/cli/src/Autorun.cpp
+          cmake --build $build --target autorun_exit_tests --parallel 3
+          $baselineLog = Join-Path $env:RUNNER_TEMP 'autorun-baseline.log'
+          $PSNativeCommandUseErrorActionPreference = $false
+          ctest --test-dir $build -R '^autorun_exit_status$' -V --no-tests=error *> $baselineLog
+          $baselineCode = $LASTEXITCODE
+          $PSNativeCommandUseErrorActionPreference = $true
+          Get-Content -LiteralPath $baselineLog
+          if ($baselineCode -eq 0 -or -not (Select-String -Quiet -LiteralPath $baselineLog -Pattern 'error 87')) { throw 'The old implementation did not fail on the long working directory' }
+          if (Select-String -Quiet -LiteralPath $baselineLog -Pattern 'SKIP:') { throw 'The regression was skipped on the baseline' }
+          git restore "--source=$test" -- core/relinker/cli/src/Autorun.cpp
+          cmake --build $build --target autorun_exit_tests --parallel 3
+          $fixedLog = Join-Path $env:RUNNER_TEMP 'autorun-fixed.log'
+          ctest --test-dir $build -R '^autorun_exit_status$' -V --repeat until-fail:3 --no-tests=error *> $fixedLog
+          Get-Content -LiteralPath $fixedLog
+          if ((Select-String -LiteralPath $fixedLog -Pattern 'Long working-directory Autorun passed').Count -ne 3) { throw 'The regression did not execute three times' }
+          if (Select-String -Quiet -LiteralPath $fixedLog -Pattern 'SKIP:') { throw 'The regression was skipped on the fixed implementation' }
