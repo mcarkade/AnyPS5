@@ -1,0 +1,80 @@
+name: Compare the Windows firmware test with and without the trace patch
+on:
+  push:
+    branches: [verify/windows-software-version-29726-ca]
+permissions:
+  contents: read
+jobs:
+  paired:
+    if: github.repository == 'mcarkade/AnyPS5'
+    runs-on: windows-latest
+    timeout-minutes: 40
+    env:
+      WINLIBS_RELEASE: 15.2.0posix-14.0.0-ucrt-r7
+      WINLIBS_ZIP: winlibs-x86_64-posix-seh-gcc-15.2.0-mingw-w64ucrt-14.0.0-r7.zip
+      WINLIBS_SHA256: cb2fbad6162540cdf5e1facdce08d4dac359e8cf64f7f696a99274291763b815
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 3
+          persist-credentials: false
+      - name: Install the project's pinned Windows compiler
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --retry 3 -fsSL -o "$RUNNER_TEMP/winlibs.zip" "https://github.com/brechtsanders/winlibs_mingw/releases/download/$WINLIBS_RELEASE/$WINLIBS_ZIP"
+          echo "$WINLIBS_SHA256  $RUNNER_TEMP/winlibs.zip" | sha256sum -c -
+          7z x "$RUNNER_TEMP/winlibs.zip" "-o$RUNNER_TEMP/winlibs" > /dev/null
+          echo "$(cygpath -w "$RUNNER_TEMP/winlibs/mingw64/bin")" >> "$GITHUB_PATH"
+      - name: Compare the exact base and PR composition in CTest
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $base = '51ddb79872b3b18384c3730abe610af63345e58b'
+          $pr = 'f53b36f19360e34fc5d90ba9e60fb9a99f929bfa'
+          $merged = '7dd70efb6340ad5ccef96913f0078fa11b2ba7ef'
+          $trace = 'core/libs/prx/libkernel/DirectMemory/DirectMemory.cpp'
+          if ((git rev-parse HEAD^) -ne $merged -or (git rev-parse HEAD^^1) -ne $base -or (git rev-parse HEAD^^2) -ne $pr) {
+            throw 'Unexpected verification commits'
+          }
+          $changed = @(git diff --name-only $base $merged)
+          if ($changed.Count -ne 1 -or $changed[0] -ne $trace) {
+            throw 'Unexpected compared diff'
+          }
+          Remove-Item Env:APS5_TRACE_MEMORY -ErrorAction SilentlyContinue
+          git submodule update --init --recursive --depth 1 --jobs 6
+          $bundle = @(
+            'C:\Program Files\Git\ucrt64\etc\ssl\certs\ca-bundle.crt',
+            'C:\Program Files\Git\mingw64\etc\ssl\certs\ca-bundle.crt'
+          ) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+          if (!$bundle) { throw 'Git for Windows trusted CA bundle unavailable' }
+          $env:SSL_CERT_FILE = $bundle
+          $env:CMAKE_TLS_CAINFO = $bundle
+          $env:CMAKE_TLS_VERIFY = 'ON'
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++
+          function Check-FirmwareMissing($revision) {
+            $PSNativeCommandUseErrorActionPreference = $false
+            ctest --test-dir build --output-on-failure --no-tests=error -R '^guest_software_version_missing$' --repeat until-fail:35
+            Write-Output "$revision firmware-missing CTest exit: $LASTEXITCODE"
+          }
+          function Check-DirectMemory($revision) {
+            try {
+              $env:APS5_TRACE_MEMORY = '1'
+              ctest --test-dir build --output-on-failure --no-tests=error -R '^(guest_direct_memory_for_app|guest_software_version)$'
+              Write-Output "$revision direct-memory control passed"
+            } finally {
+              Remove-Item Env:APS5_TRACE_MEMORY -ErrorAction SilentlyContinue
+            }
+          }
+          git restore "--source=$base" -- $trace
+          git diff --exit-code $base -- core cmake CMakeLists.txt 3rdparty
+          cmake --build build --parallel 4 --target guest_software_version_tests guest_direct_memory_for_app_tests
+          Check-FirmwareMissing 'base'
+          Check-DirectMemory 'base'
+          git restore "--source=$merged" -- $trace
+          git diff --exit-code $merged -- core cmake CMakeLists.txt 3rdparty
+          cmake --build build --parallel 4 --target guest_software_version_tests guest_direct_memory_for_app_tests
+          Check-FirmwareMissing 'pr'
+          Check-DirectMemory 'pr'
