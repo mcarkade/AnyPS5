@@ -17,16 +17,20 @@ constexpr auto RefusalLimit = std::chrono::milliseconds(1000);
 
 void Require(bool value) { if (!value) std::abort(); }
 
-std::array<std::uint8_t, 16> ClosedLoopbackPort() {
+struct LoopbackReservation {
+    std::array<std::uint8_t, 16> address;
+    int descriptor;
+};
+
+LoopbackReservation ReserveLoopbackPort() {
     std::array<std::uint8_t, 16> address{16, 2, 0, 0, 127, 0, 0, 1};
     const int descriptor = socket_nid_postfix(GuestInet, GuestStream, 0);
     Require(descriptor >= 0);
     Require(bind_nid_postfix(descriptor, address.data(), address.size()) == 0);
     std::uint32_t length = address.size();
     Require(getsockname_nid_postfix(descriptor, address.data(), &length) == 0);
-    Require(close_nid_postfix(descriptor) == 0);
     Require(address[2] != 0 || address[3] != 0);
-    return address;
+    return {address, descriptor};
 }
 
 template<typename TConnect>
@@ -62,7 +66,7 @@ bool RefusedAtOnce(TConnect connect) {
 
 int main() {
     Require(sceNetInit_nid_postfix() == 0);
-    const auto address = ClosedLoopbackPort();
+    const auto [address, reservation] = ReserveLoopbackPort();
     Require(RefusedAtOnce([&] {
         const int descriptor = socket_nid_postfix(GuestInet, GuestStream, 0);
         Require(descriptor >= 0);
@@ -104,4 +108,5 @@ int main() {
     }
     Require(result == static_cast<int>(0x80410100u | GuestConnectionRefused) && *sceNetErrnoLoc() == GuestConnectionRefused);
     Require(sceNetSocketClose(nonblocking) == 0);
+    Require(close_nid_postfix(reservation) == 0);
 }
