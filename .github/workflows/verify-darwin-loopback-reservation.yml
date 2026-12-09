@@ -19,7 +19,7 @@ jobs:
           import socket
           import time
 
-          for mode in ("unbound", "bound", "bound-reuse", "shutdown-read", "shutdown-write", "shutdown-both", "listen"):
+          for mode in ("unbound", "bound", "bound-reuse", "shutdown-read", "shutdown-write", "shutdown-both", "listen", "connected"):
               with socket.socket() as guard:
                   if mode == "bound-reuse":
                       guard.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -27,8 +27,16 @@ jobs:
                   addr = guard.getsockname()
                   if mode == "unbound":
                       guard.close()
+                  peer = None
                   if mode == "listen":
                       guard.listen()
+                  if mode == "connected":
+                      with socket.socket() as listener:
+                          listener.bind(("127.0.0.1", 0))
+                          listener.listen()
+                          guard.settimeout(2)
+                          guard.connect(listener.getsockname())
+                          peer, _ = listener.accept()
                   if mode.startswith("shutdown-"):
                       how = {"shutdown-read": socket.SHUT_RD, "shutdown-write": socket.SHUT_WR,
                              "shutdown-both": socket.SHUT_RDWR}[mode]
@@ -50,4 +58,6 @@ jobs:
                           print(f"{mode}: connected in {time.monotonic() - started:.3f}s")
                       except OSError as exc:
                           print(f"{mode}: {type(exc).__name__} errno={exc.errno} after {time.monotonic() - started:.3f}s")
+                  if peer is not None:
+                      peer.close()
           PYTHON
