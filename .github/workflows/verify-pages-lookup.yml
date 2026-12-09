@@ -1,0 +1,63 @@
+name: Compare Pages artifact visibility
+on:
+  push:
+    branches: [verify/pages-twirp-paired]
+permissions:
+  contents: read
+jobs:
+  upload:
+    if: github.repository == 'mcarkade/AnyPS5'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        attempt: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: actions/deploy-pages
+          ref: 368f82528645a54fb793d4d04e342629a3f51346
+          path: _pages-deploy
+          persist-credentials: false
+      - run: npm ci --prefix _pages-deploy --omit=dev --ignore-scripts --no-audit --no-fund
+      - run: |
+          mkdir pages-fixture
+          echo '<title>Pages artifact lookup fixture</title>' > pages-fixture/index.html
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9
+        with:
+          name: pages-probe-${{ matrix.attempt }}
+          path: pages-fixture
+      - uses: ./.github/actions/verify-pages-lookup
+        with:
+          artifact: pages-probe-${{ matrix.attempt }}
+          expected: either
+  lookup:
+    if: github.repository == 'mcarkade/AnyPS5'
+    needs: upload
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        attempt: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: actions/deploy-pages
+          ref: 368f82528645a54fb793d4d04e342629a3f51346
+          path: _pages-deploy
+          persist-credentials: false
+      - run: npm ci --prefix _pages-deploy --omit=dev --ignore-scripts --no-audit --no-fund
+      - uses: ./.github/actions/verify-pages-lookup
+        with:
+          artifact: pages-probe-${{ matrix.attempt }}
+          expected: found

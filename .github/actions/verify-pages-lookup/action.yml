@@ -1,0 +1,10 @@
+name: Probe Pages artifact metadata
+description: Compare artifact visibility at the Pages lookup boundary
+inputs:
+  artifact:
+    required: true
+  expected:
+    required: true
+runs:
+  using: node24
+  main: lookup.cjs
