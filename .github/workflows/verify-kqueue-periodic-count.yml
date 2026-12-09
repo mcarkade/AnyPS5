@@ -1,0 +1,88 @@
+name: Verify periodic kqueue timer coalescing
+on:
+  push:
+    branches: [verify/asan-kqueue-periodic-count]
+permissions:
+  contents: read
+jobs:
+  kqueue:
+    if: github.repository == 'mcarkade/AnyPS5'
+    runs-on: ubuntu-latest
+    timeout-minutes: 65
+    env:
+      ASAN_OPTIONS: detect_leaks=0
+      UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+      SANITIZER_FLAGS: -g1 -fsanitize=undefined -fno-sanitize=vptr
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 3
+          persist-credentials: false
+      - name: Compare the same registered CTest with delayed periodic delivery
+        shell: bash
+        run: |
+          set -euo pipefail
+          ulimit -c 0
+          candidate=81ed8a92750e0e2038341b1659d29cb7fb43eeb4
+          base=42a796298460be440abba90668e45e19dd99808d
+          file=core/libs/tests/GuestKqueue.cpp
+          test "$(git rev-parse HEAD^)" = "$candidate"
+          test "$(git rev-parse HEAD~2)" = "$base"
+          test "$(git diff --name-only "$base" "$candidate")" = "$file"
+          git diff --exit-code "$candidate" HEAD -- CMakeLists.txt cmake core 3rdparty
+          gcc --version
+          git submodule update --init --recursive --depth 1 --jobs 6
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ninja-build libx11-dev libxext-dev libxrandr-dev libasound2-dev libpulse-dev mesa-vulkan-drivers
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON \
+            -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++ -DANYPS5_ENABLE_ASAN=ON \
+            "-DCMAKE_C_FLAGS=$SANITIZER_FLAGS" "-DCMAKE_CXX_FLAGS=$SANITIZER_FLAGS" \
+            '-DANYPS5_AGC_EXECUTION_TESTS=F16ToF32Unpack;F64FmaSubnormals;RegistrationPrepareShutdown'
+          cat > "$RUNNER_TEMP/delay-kqueue-test.py" <<'PYTHON'
+          from pathlib import Path
+          import sys
+
+          path = Path(sys.argv[1])
+          contents = path.read_text()
+          start = contents.index("static void TimerToggleTakesNewPeriod() {")
+          end = contents.index("\nstatic void PeriodicTimerFiresTwice()", start)
+          region = contents[start:end]
+          anchor = ("    const auto readded = std::chrono::steady_clock::now();\n"
+                    "    Require(Wait(kq, events, 4) == 1);\n")
+          assert region.count(anchor) == 1
+          new = (
+              "    const auto readded = std::chrono::steady_clock::now();\n"
+              "    std::this_thread::sleep_for(std::chrono::milliseconds(465));\n"
+              "    Require(Wait(kq, events, 4) == 1);\n"
+              '    std::fprintf(stderr, "paired periodic timer ident=%llu marker=%d count=%lld\\n",\n'
+              "        static_cast<unsigned long long>(events[0].ident), events[0].udata == &marker,\n"
+              "        static_cast<long long>(events[0].data));\n"
+          )
+          path.write_text(contents[:start] + region.replace(anchor, new) + contents[end:])
+          PYTHON
+          build_test() {
+            cmake --build build --parallel 4 --target guest_kqueue_tests
+          }
+          run_test() {
+            ctest --test-dir build --verbose --no-tests=error -R '^guest_kqueue$' "$@"
+          }
+          git restore --source="$base" -- "$file"
+          python3 "$RUNNER_TEMP/delay-kqueue-test.py" "$file"
+          build_test
+          if run_test > "$RUNNER_TEMP/baseline.log" 2>&1; then
+            cat "$RUNNER_TEMP/baseline.log"
+            exit 1
+          fi
+          cat "$RUNNER_TEMP/baseline.log"
+          grep -E 'paired periodic timer ident=2 marker=1 count=([2-9]|[1-9][0-9]+)$' "$RUNNER_TEMP/baseline.log"
+          expected_line=$(grep -nF 'Require(events[0].ident == 2 && events[0].udata == &marker && events[0].data == 1);' "$file" | cut -d: -f1)
+          grep -F "GuestKqueue.cpp:$expected_line" "$RUNNER_TEMP/baseline.log"
+          git restore --source="$candidate" -- "$file"
+          python3 "$RUNNER_TEMP/delay-kqueue-test.py" "$file"
+          build_test
+          run_test > "$RUNNER_TEMP/candidate.log" 2>&1 || { cat "$RUNNER_TEMP/candidate.log"; exit 1; }
+          cat "$RUNNER_TEMP/candidate.log"
+          grep -E 'paired periodic timer ident=2 marker=1 count=([2-9]|[1-9][0-9]+)$' "$RUNNER_TEMP/candidate.log"
+          git restore --source="$candidate" -- "$file"
+          build_test
+          run_test --repeat until-fail:2
