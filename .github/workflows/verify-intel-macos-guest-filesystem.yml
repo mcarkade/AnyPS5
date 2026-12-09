@@ -14,7 +14,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 5
+          fetch-depth: 6
           persist-credentials: false
       - name: Configure the reported Release build
         shell: bash
@@ -23,9 +23,9 @@ jobs:
           uname -m
           sw_vers
           xcrun clang++ --version
-          test "$(git rev-parse HEAD~4)" = "6dec15d04a6d61c92867a348c0d0565246d7e28c"
-          test "$(git rev-parse HEAD~3)" = "1e29b252859bdcdcf0308ffe9bb1227868ae52be"
-          git diff --exit-code HEAD~3 HEAD -- CMakeLists.txt cmake core 3rdparty
+          test "$(git rev-parse HEAD~5)" = "6dec15d04a6d61c92867a348c0d0565246d7e28c"
+          test "$(git rev-parse HEAD~4)" = "1e29b252859bdcdcf0308ffe9bb1227868ae52be"
+          git diff --exit-code HEAD~4 HEAD -- CMakeLists.txt cmake core 3rdparty
           git submodule update --init --recursive --depth 1 --jobs 4
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON -DCMAKE_OSX_ARCHITECTURES=x86_64
       - id: filesystem
@@ -56,6 +56,6 @@ jobs:
               if separator:
                   env[name] = value
           subprocess.run(['lldb', '--batch', '-o', 'settings set target.disable-aslr false',
-                          '-o', 'run', '-o', 'thread backtrace all', '--', *command],
+                          '--one-line-on-crash', 'thread backtrace all', '-o', 'run', '--', *command],
                          cwd=properties.get('WORKING_DIRECTORY'), env=env, check=True)
           PYTHON
