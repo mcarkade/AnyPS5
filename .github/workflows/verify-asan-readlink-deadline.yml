@@ -18,13 +18,13 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-          fetch-depth: 2
+          fetch-depth: 3
       - name: Configure and build the named test on pinned main
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = 240e1841ba11bfbdc256f54e59ae06346f781d97
-          git diff --exit-code HEAD^ HEAD -- core cmake CMakeLists.txt 3rdparty
+          test "$(git rev-parse HEAD~2)" = 240e1841ba11bfbdc256f54e59ae06346f781d97
+          git diff --exit-code HEAD~2 HEAD -- core cmake CMakeLists.txt 3rdparty
           gcc --version
           git submodule update --init --recursive --depth 1 --jobs 6
           sudo apt-get update
@@ -48,14 +48,16 @@ jobs:
           from pathlib import Path
           p = Path("core/libs/CMakeLists.txt")
           s = p.read_text()
-          before = '''        set_tests_properties(guest_kernel_sys_paths_readlink_remounts guest_kernel_sys_paths_readlink_remounts_patched
-                  PROPERTIES SKIP_RETURN_CODE 77)
-          '''
-          after = before + '''        if(ANYPS5_ENABLE_ASAN)
-                      set_tests_properties(guest_kernel_sys_paths_readlink_remounts guest_kernel_sys_paths_readlink_remounts_patched
-                          PROPERTIES TIMEOUT 60)
-                  endif()
-          '''
+          before = (
+              "        set_tests_properties(guest_kernel_sys_paths_readlink_remounts guest_kernel_sys_paths_readlink_remounts_patched\n"
+              "            PROPERTIES SKIP_RETURN_CODE 77)\n"
+          )
+          after = before + (
+              "        if(ANYPS5_ENABLE_ASAN)\n"
+              "            set_tests_properties(guest_kernel_sys_paths_readlink_remounts guest_kernel_sys_paths_readlink_remounts_patched\n"
+              "                PROPERTIES TIMEOUT 60)\n"
+              "        endif()\n"
+          )
           assert s.count(before) == 1
           p.write_text(s.replace(before, after))
           PY
