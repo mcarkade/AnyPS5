@@ -235,8 +235,12 @@ const char* ParseInternal(const char* buf, const char* format, GuestTm& tm, Pars
         }
 
         ++f;
-        if (*f == 'E' || *f == 'O') {
+        if (*f == 'E') {
             ++f;
+            if (*f == '\0' || std::string_view("cCxXyY").find(*f) == std::string_view::npos) return nullptr;
+        } else if (*f == 'O') {
+            ++f;
+            if (*f == '\0' || std::string_view("deHImMSuUVwWy").find(*f) == std::string_view::npos) return nullptr;
         }
 
         switch (*f) {

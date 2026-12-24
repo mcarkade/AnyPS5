@@ -245,6 +245,22 @@ static void TestModifiersAndEscapes() {
     Require(tm.tm_year == 126);
     Require(tm.tm_mon == 10);
     Require(tm.tm_mday == 23);
+
+    GuestTm valid{};
+    rem = strptime_nid_postfix("20 26 3", "%EC %Ey %Ou", &valid);
+    Require(rem != nullptr && *rem == '\0');
+
+    Require(strptime_nid_postfix("%", "%E%", &tm) == nullptr);
+    Require(strptime_nid_postfix("%", "%O%", &tm) == nullptr);
+    Require(strptime_nid_postfix("2026", "%OY", &tm) == nullptr);
+    Require(strptime_nid_postfix("Mon", "%Ea", &tm) == nullptr);
+    Require(strptime_nid_postfix("Mon", "%Oa", &tm) == nullptr);
+    Require(strptime_nid_postfix("+0200", "%Ez", &tm) == nullptr);
+    Require(strptime_nid_postfix("+0200", "%Oz", &tm) == nullptr);
+    Require(strptime_nid_postfix("", "%E", &tm) == nullptr);
+    Require(strptime_nid_postfix("", "%O", &tm) == nullptr);
+    Require(strptime_nid_postfix("2026", "%EEY", &tm) == nullptr);
+    Require(strptime_nid_postfix("11", "%OOm", &tm) == nullptr);
 }
 
 static void TestInvalidAndNullInputs() {
