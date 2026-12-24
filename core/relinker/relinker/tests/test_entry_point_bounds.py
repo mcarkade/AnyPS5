@@ -55,6 +55,7 @@ def main():
         cases = [
             ("no-sections", image(), dropped),
             ("symbol-in-bounds", image(shoff=SECTION, shnum=1), kept),
+            ("symbol-with-xindex-shstrndx", image(shoff=SECTION, shnum=1, shstrndx=0xffff), kept),
             ("section-table-wraps", image(shoff=(-64) & MASK, shnum=2, shentsize=SECTION + 64, shstrndx=1), dropped),
             ("symbol-table-wraps", image(shoff=SECTION, shnum=1, symoff=(-24) & MASK, symsize=2 * (SYMBOL + 24), symentsize=SYMBOL + 24), dropped),
         ]

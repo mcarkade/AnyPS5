@@ -158,53 +158,33 @@ public:
         std::uint64_t shOff = read64(elfBytes, 40);
         std::uint16_t shEntSize = read16(elfBytes, 58);
         std::uint16_t shCount = read16(elfBytes, 60);
-        std::uint16_t shStrIdx = read16(elfBytes, 62);
 
-        if (shEntSize >= 64 && shOff != 0 && shCount > 0 && shStrIdx < shCount) {
-            const std::uint64_t shStrIndexOff = static_cast<std::uint64_t>(shStrIdx) * shEntSize;
-            if (fitsAt(shOff, shStrIndexOff, 64, elfBytes.size())) {
-                std::size_t shStrPos = static_cast<std::size_t>(shOff + shStrIndexOff);
-                std::uint64_t strTabOff = read64(elfBytes, shStrPos + 24);
-                std::uint64_t strTabSz = read64(elfBytes, shStrPos + 32);
+        if (shEntSize >= 64 && shOff != 0 && shCount > 0) {
+            for (std::uint16_t si = 0; si < shCount; ++si) {
+                const std::uint64_t shIndexOff = static_cast<std::uint64_t>(si) * shEntSize;
+                if (!fitsAt(shOff, shIndexOff, 64, elfBytes.size())) break;
+                std::size_t shPos = static_cast<std::size_t>(shOff + shIndexOff);
+                std::uint32_t shType = read32(elfBytes, shPos + 4);
 
-                for (std::uint16_t si = 0; si < shCount; ++si) {
-                    const std::uint64_t shIndexOff = static_cast<std::uint64_t>(si) * shEntSize;
-                    if (!fitsAt(shOff, shIndexOff, 64, elfBytes.size())) break;
-                    std::size_t shPos = static_cast<std::size_t>(shOff + shIndexOff);
-                    std::uint32_t shType = read32(elfBytes, shPos + 4);
+                if (shType != SHT_DYNSYM && shType != SHT_SYMTAB) continue;
 
-                    if (shType != SHT_DYNSYM && shType != SHT_SYMTAB) continue;
+                std::uint64_t symOff = read64(elfBytes, shPos + 24);
+                std::uint64_t symSz = read64(elfBytes, shPos + 32);
+                std::uint64_t entSz = read64(elfBytes, shPos + 56);
+                if (entSz == 0) entSz = 24;
 
-                    std::uint64_t symOff = read64(elfBytes, shPos + 24);
-                    std::uint64_t symSz = read64(elfBytes, shPos + 32);
-                    std::uint32_t symLink = read32(elfBytes, shPos + 40);
-                    std::uint64_t entSz = read64(elfBytes, shPos + 56);
-                    if (entSz == 0) entSz = 24;
-
-                    std::uint64_t strOff = 0;
-                    if (symLink < shCount) {
-                        const std::uint64_t strShIndexOff = static_cast<std::uint64_t>(symLink) * shEntSize;
-                        if (fitsAt(shOff, strShIndexOff, 64, elfBytes.size()))
-                            strOff = read64(elfBytes, static_cast<std::size_t>(shOff + strShIndexOff) + 24);
-                    } else {
-                        strOff = strTabOff;
-                        (void)strTabSz;
-                    }
-                    (void)strOff;
-
-                    std::uint64_t symCount = symSz / entSz;
-                    for (std::uint64_t k = 0; k < symCount; ++k) {
-                        if (!fitsAt(symOff, k * entSz, 24, elfBytes.size())) break;
-                        std::size_t sPos = static_cast<std::size_t>(symOff + k * entSz);
-                        std::uint8_t info = elfBytes[sPos + 4];
-                        std::uint8_t stBind = info >> 4;
-                        std::uint8_t stType = info & 0xF;
-                        std::uint16_t shndx = read16(elfBytes, sPos + 6);
-                        std::uint64_t symVal = read64(elfBytes, sPos + 8);
-                        if ((stBind == STB_GLOBAL || stBind == STB_WEAK) &&
-                            stType == STT_FUNC && shndx != SHN_UNDEF && shndx != SHN_ABS) {
-                            addIfInText(symVal);
-                        }
+                std::uint64_t symCount = symSz / entSz;
+                for (std::uint64_t k = 0; k < symCount; ++k) {
+                    if (!fitsAt(symOff, k * entSz, 24, elfBytes.size())) break;
+                    std::size_t sPos = static_cast<std::size_t>(symOff + k * entSz);
+                    std::uint8_t info = elfBytes[sPos + 4];
+                    std::uint8_t stBind = info >> 4;
+                    std::uint8_t stType = info & 0xF;
+                    std::uint16_t shndx = read16(elfBytes, sPos + 6);
+                    std::uint64_t symVal = read64(elfBytes, sPos + 8);
+                    if ((stBind == STB_GLOBAL || stBind == STB_WEAK) &&
+                        stType == STT_FUNC && shndx != SHN_UNDEF && shndx != SHN_ABS) {
+                        addIfInText(symVal);
                     }
                 }
             }
