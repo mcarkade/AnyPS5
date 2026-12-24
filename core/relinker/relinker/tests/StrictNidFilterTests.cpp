@@ -1561,6 +1561,36 @@ void strictFilterTableBounds() {
     require(Relinker::MakeStrictUnusedNidFilter(testProgress)->Filter(references, stdRela, input.Text, input.TextVaddr).size() == 1,
             "Strict filter rejected DT_RELA ending exactly at PT_LOAD file end");
 
+    auto relrInput = fixture();
+    ripOperand(relrInput, 0, {0x48, 0x8D, 0x05}, 0x2090);
+    emit(relrInput, 7, {0xFF, 0x20});
+    const std::vector<Relinker::NidReference> relrReferences = {{"live", {}, 6, 0x900, 0x2098, 0}};
+    auto stdRelr = elfFixture(relrInput);
+    stdRelr.resize(0x600);
+    write<std::uint16_t>(stdRelr, 56, 3);
+    write<std::uint32_t>(stdRelr, 176, 2);
+    write<std::uint32_t>(stdRelr, 180, 6);
+    write<std::uint64_t>(stdRelr, 184, 0x300);
+    write<std::uint64_t>(stdRelr, 192, 0x2000);
+    write<std::uint64_t>(stdRelr, 208, 0x40);
+    write<std::uint64_t>(stdRelr, 216, 0x40);
+    write<std::uint64_t>(stdRelr, 224, 8);
+    write<std::int64_t>(stdRelr, 0x300, 35);
+    write<std::uint64_t>(stdRelr, 0x308, 8);
+    write<std::int64_t>(stdRelr, 0x310, 36);
+    write<std::uint64_t>(stdRelr, 0x318, 0x2080);
+    write<std::int64_t>(stdRelr, 0x320, 37);
+    write<std::uint64_t>(stdRelr, 0x328, 8);
+    write<std::uint64_t>(stdRelr, 0x380, 0x2090);
+    write<std::uint64_t>(stdRelr, 0x390, 0);
+    require(Relinker::MakeStrictUnusedNidFilter(testProgress)->Filter(relrReferences, stdRelr, relrInput.Text, relrInput.TextVaddr).size() == 1,
+            "Strict filter dropped import reachable after DT_RELR pointer in indexed table");
+    auto relrOverlap = stdRelr;
+    write<std::uint64_t>(relrOverlap, 0x380, 0x2098);
+    requireFailureMessage([&] { (void)Relinker::MakeStrictUnusedNidFilter(testProgress)->Filter(relrReferences, relrOverlap, relrInput.Text, relrInput.TextVaddr); },
+                          "Strict filter: overlapping pointer relocations",
+                          "Strict filter accepted DT_RELR overlapping an imported slot");
+
     auto stdRelaPastLoad = stdRela;
     write<std::uint64_t>(stdRelaPastLoad, 0x308, 0x20F0);
     write<std::uint64_t>(stdRelaPastLoad, 0x3F0, 0x2080);

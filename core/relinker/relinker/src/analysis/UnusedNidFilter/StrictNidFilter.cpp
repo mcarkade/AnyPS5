@@ -2,6 +2,7 @@
 #include <relinker/analysis/UnusedNidFilter/StrictReachability.hpp>
 #include <relinker/analysis/UnusedNidFilter/EhFrameReader.hpp>
 #include <relinker/parsing/ElfReader.hpp>
+#include <relinker/parsing/RelrRelocations.hpp>
 #include <elfpatcher/general/ElfConstants.hpp>
 #include <cstring>
 #include <sstream>
@@ -116,6 +117,16 @@ public:
                     throw RelinkerException("Strict filter: overlapping pointer relocations", slot);
 
             }
+        }
+        std::vector<Domain::DynamicTag> relrTags;
+        for (const auto tag : {Elfpatcher::DT_RELRSZ, Elfpatcher::DT_RELR, Elfpatcher::DT_RELRENT})
+            if (const auto found = tags.find(tag); found != tags.end()) relrTags.push_back({tag, found->second});
+        for (const auto& [slot, target] : ReadRelrRelocations(bytes, headers, relrTags)) {
+            if (target > static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max()))
+                throw RelinkerException("Strict filter: relative relocation target address is negative", slot);
+            const auto [recorded, inserted] = input.Pointers.emplace(slot, target);
+            if (input.ImportSlots.contains(slot) || (!inserted && recorded->second != target))
+                throw RelinkerException("Strict filter: overlapping pointer relocations", slot);
         }
         for (const auto& [slot, target] : extraPointers) {
             if (slot > std::numeric_limits<VirtualAddress>::max() - 8)
