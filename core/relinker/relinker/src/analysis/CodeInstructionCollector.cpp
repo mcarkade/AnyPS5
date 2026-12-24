@@ -595,7 +595,22 @@ std::vector<Domain::VirtualAddress> CodeInstructionCollector::Collect(const std:
                 const auto symbol = symbols + index * 24;
                 if (index == 0 || Io::ReadU16(bytes, symbol + 6) == 0) importSlots.insert(slot);
                 else {
-                    const auto target = Io::ReadU64(bytes, symbol + 8) + addend;
+                    const auto symbolValue = Io::ReadU64(bytes, symbol + 8);
+                    auto target = symbolValue;
+                    if (type == 1) {
+                        const auto signedAddend = static_cast<std::int64_t>(addend);
+                        if (signedAddend >= 0) {
+                            const auto positive = static_cast<std::uint64_t>(signedAddend);
+                            if (positive > std::numeric_limits<std::uint64_t>::max() - symbolValue)
+                                throw Domain::RelinkerException("Code analysis: defined relocation address overflow", slot);
+                            target = symbolValue + positive;
+                        } else {
+                            const auto negative = static_cast<std::uint64_t>(-(signedAddend + 1)) + 1;
+                            if (negative > symbolValue)
+                                throw Domain::RelinkerException("Code analysis: defined relocation address underflow", slot);
+                            target = symbolValue - negative;
+                        }
+                    }
                     const auto [recorded, inserted] = pointers.Values.emplace(slot, target);
                     if (!inserted && recorded->second != target) throw Domain::RelinkerException("Code analysis: duplicate pointer relocation", slot);
                     addPointerRoot(target);

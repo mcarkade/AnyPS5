@@ -342,6 +342,86 @@ void CheckEhFrameAndSceBranchesHonorAddressSize32() {
     }
 }
 
+void CheckDefinedSymbolRelocationAddendsAndBounds() {
+    auto buildImage = [](const std::uint32_t relType, const std::uint64_t symbolValue, const std::int64_t addend) {
+        std::vector<std::uint8_t> image(0x600, 0xcc);
+        std::fill_n(image.begin(), 64, std::uint8_t{0});
+        Io::WriteU64(image, 24, 0x1000);
+        WriteBytes(image, 0x100, {0xc3});
+        WriteBytes(image, 0x120, {0xb8, 0x01, 0x00, 0x00, 0x00, 0xc3});
+        WriteBytes(image, 0x140, {0xb8, 0x02, 0x00, 0x00, 0x00, 0xc3});
+
+        std::fill_n(image.begin() + 0x300, 0x200, std::uint8_t{0});
+        const std::array<std::pair<std::uint64_t, std::uint64_t>, 7> tags{{
+            {6, 0x3000},
+            {11, 24},
+            {0x6100003f, 48},
+            {7, 0x3040},
+            {8, 24},
+            {9, 24},
+            {0, 0},
+        }};
+        for (std::size_t i = 0; i < tags.size(); ++i) {
+            Io::WriteU64(image, 0x400 + i * 16, tags[i].first);
+            Io::WriteU64(image, 0x408 + i * 16, tags[i].second);
+        }
+        image[0x300 + 24 + 4] = 0x12;
+        Io::WriteU16(image, 0x300 + 24 + 6, 1);
+        Io::WriteU64(image, 0x300 + 24 + 8, symbolValue);
+        Io::WriteU64(image, 0x300 + 24 + 16, 6);
+
+        Io::WriteU64(image, 0x340, 0x3080);
+        Io::WriteU64(image, 0x348, (std::uint64_t{1} << 32) | relType);
+        Io::WriteU64(image, 0x350, static_cast<std::uint64_t>(addend));
+
+        Domain::ProgramHeader dynamicHeader{};
+        dynamicHeader.Type = 2;
+        dynamicHeader.Flags = 6;
+        dynamicHeader.Offset = 0x400;
+        dynamicHeader.MappedAddress = 0x4000;
+        dynamicHeader.PhysicalAddress = 0x4000;
+        dynamicHeader.FileSize = 0x100;
+        dynamicHeader.MemorySize = 0x100;
+        dynamicHeader.Alignment = 8;
+
+        const std::vector<Domain::ProgramHeader> headers{
+            MakeLoadHeader(0x1000, 0x100, 0x80),
+            MakeLoadHeader(0x3000, 0x300, 0x100, 6),
+            dynamicHeader,
+        };
+        return std::pair{image, headers};
+    };
+
+    for (const std::uint32_t relType : {6u, 7u}) {
+        const auto [image, headers] = buildImage(relType, 0x1020, 0x20);
+        std::set<Domain::VirtualAddress> entryRoots;
+        const auto instructions = Relinker::CodeInstructionCollector().Collect(image, headers, {}, &entryRoots);
+        Require(entryRoots.contains(0x1020), "Defined non-R_X86_64_64 relocation lost symbol root");
+        Require(!entryRoots.contains(0x1040), "Defined non-R_X86_64_64 relocation wrongly applied addend");
+        Require(ContainsAddress(instructions, 0x1020) && !ContainsAddress(instructions, 0x1040),
+                "Defined non-R_X86_64_64 relocation decoded wrong target");
+    }
+
+    {
+        const auto [image, headers] = buildImage(1, 0x1020, 0x20);
+        std::set<Domain::VirtualAddress> entryRoots;
+        const auto instructions = Relinker::CodeInstructionCollector().Collect(image, headers, {}, &entryRoots);
+        Require(entryRoots.contains(0x1040) && ContainsAddress(instructions, 0x1040),
+                "Defined R_X86_64_64 relocation failed to apply addend");
+    }
+
+    for (const auto [value, addend] : {std::pair{std::numeric_limits<std::uint64_t>::max(), std::int64_t{1}}, std::pair{std::uint64_t{0}, std::int64_t{-1}}}) {
+        const auto [image, headers] = buildImage(1, value, addend);
+        bool threw = false;
+        try {
+            (void)Relinker::CodeInstructionCollector().Collect(image, headers);
+        } catch (const Domain::RelinkerException&) {
+            threw = true;
+        }
+        Require(threw, "Defined R_X86_64_64 relocation accepted overflowing or underflowing target");
+    }
+}
+
 }
 
 int main() {
@@ -350,6 +430,7 @@ int main() {
         CheckOrdinary64BitLeaPreservesHighBits();
         CheckNegativeDisplacementAnd32BitWrap();
         CheckEhFrameAndSceBranchesHonorAddressSize32();
+        CheckDefinedSymbolRelocationAddendsAndBounds();
         std::cout << "CodeInstructionCollector address-size override tests passed\n";
         return 0;
     } catch (const std::exception& error) {
