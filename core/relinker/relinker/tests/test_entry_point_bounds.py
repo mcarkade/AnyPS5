@@ -52,10 +52,30 @@ def main():
     dropped = "CFG/GOT filtering: 1 -> 0; filtered=1"
     with tempfile.TemporaryDirectory(prefix="anyps5-entry-points-") as directory:
         work = Path(directory)
+        invalid_entsize = image(shoff=SECTION, shnum=1, symsize=32, symentsize=8)
+        invalid_entsize[SYMBOL:SYMBOL + 24] = bytes(24)
+        invalid_entsize[SYMBOL + 8 + 4] = 0x12
+        struct.pack_into("<HQQ", invalid_entsize, SYMBOL + 8 + 6, 1, FUNCTION, 1)
+
+        unaligned_size = image(shoff=SECTION, shnum=1, symsize=56, symentsize=24)
+        unaligned_size[SYMBOL:SYMBOL + 24] = bytes(24)
+        unaligned_size[SYMBOL + 24 + 4] = 0x12
+        struct.pack_into("<HQQ", unaligned_size, SYMBOL + 24 + 6, 1, FUNCTION, 1)
+
+        base = image()
+        trunc_off = len(base) - 48
+        truncated = image(shoff=SECTION, shnum=1, symoff=trunc_off, symsize=72, symentsize=24)
+        truncated[trunc_off:trunc_off + 24] = bytes(24)
+        truncated[trunc_off + 24 + 4] = 0x12
+        struct.pack_into("<HQQ", truncated, trunc_off + 24 + 6, 1, FUNCTION, 1)
+
         cases = [
             ("no-sections", image(), dropped),
             ("symbol-in-bounds", image(shoff=SECTION, shnum=1), kept),
             ("symbol-with-xindex-shstrndx", image(shoff=SECTION, shnum=1, shstrndx=0xffff), kept),
+            ("symbol-entsize-invalid", invalid_entsize, dropped),
+            ("symbol-size-unaligned", unaligned_size, dropped),
+            ("symbol-table-truncated", truncated, dropped),
             ("section-table-wraps", image(shoff=(-64) & MASK, shnum=2, shentsize=SECTION + 64, shstrndx=1), dropped),
             ("symbol-table-wraps", image(shoff=SECTION, shnum=1, symoff=(-24) & MASK, symsize=2 * (SYMBOL + 24), symentsize=SYMBOL + 24), dropped),
         ]

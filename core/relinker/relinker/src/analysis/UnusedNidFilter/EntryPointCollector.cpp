@@ -172,6 +172,7 @@ public:
                 std::uint64_t symSz = read64(elfBytes, shPos + 32);
                 std::uint64_t entSz = read64(elfBytes, shPos + 56);
                 if (entSz == 0) entSz = 24;
+                if (entSz != 24 || symSz % 24 != 0 || !fitsAt(symOff, 0, symSz, elfBytes.size())) continue;
 
                 std::uint64_t symCount = symSz / entSz;
                 for (std::uint64_t k = 0; k < symCount; ++k) {
