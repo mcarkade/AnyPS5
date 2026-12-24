@@ -613,6 +613,33 @@ static void TestEpochSeconds() {
     Require(tmEpochExplicitYday.tm_wday == 6);
     Require(tmEpochExplicitYday.tm_yday == 99);
 
+    GuestTm tmEpochYearYday{};
+    rem = strptime_nid_postfix("0 2024 060", "%s %Y %j", &tmEpochYearYday);
+    Require(rem != nullptr && *rem == '\0');
+    Require(tmEpochYearYday.tm_year == 124);
+    Require(tmEpochYearYday.tm_mon == 1);
+    Require(tmEpochYearYday.tm_mday == 29);
+    Require(tmEpochYearYday.tm_wday == 4);
+    Require(tmEpochYearYday.tm_yday == 59);
+
+    GuestTm tmEpochYdayYear{};
+    rem = strptime_nid_postfix("0 060 2024", "%s %j %Y", &tmEpochYdayYear);
+    Require(rem != nullptr && *rem == '\0');
+    Require(tmEpochYdayYear.tm_year == 124);
+    Require(tmEpochYdayYear.tm_mon == 1);
+    Require(tmEpochYdayYear.tm_mday == 29);
+    Require(tmEpochYdayYear.tm_wday == 4);
+    Require(tmEpochYdayYear.tm_yday == 59);
+
+    GuestTm tmEpochYearMonYday{};
+    rem = strptime_nid_postfix("0 2024 02 060", "%s %Y %m %j", &tmEpochYearMonYday);
+    Require(rem != nullptr && *rem == '\0');
+    Require(tmEpochYearMonYday.tm_year == 124);
+    Require(tmEpochYearMonYday.tm_mon == 1);
+    Require(tmEpochYearMonYday.tm_mday == 29);
+    Require(tmEpochYearMonYday.tm_wday == 4);
+    Require(tmEpochYearMonYday.tm_yday == 59);
+
     GuestTm tmEpochIsoWeek{};
     rem = strptime_nid_postfix("0 2024-W02-1", "%s %G-W%V-%u", &tmEpochIsoWeek);
     Require(rem != nullptr && *rem == '\0');

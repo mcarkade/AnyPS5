@@ -540,7 +540,7 @@ const char* ParseInternal(const char* buf, const char* format, GuestTm& tm, Pars
 
         const bool hasEffectiveYear = state.hasYear || state.hasEpoch;
         const bool hasUpdatedCalendar =
-            state.hasEpoch && (state.hasMon || state.hasMday || (state.hasYear && state.weekBase < 0 && state.isoWeek <= 0));
+            state.hasEpoch && (state.hasMday || (state.hasMon && !state.hasYday) || (state.hasYear && state.weekBase < 0 && state.isoWeek <= 0 && !state.hasYday));
         if ((state.hasYear && state.hasMon && state.hasMday) || hasUpdatedCalendar) {
             const std::int64_t fullYear = static_cast<std::int64_t>(tm.tm_year) + 1900;
             if (!state.hasYday) {
@@ -549,7 +549,7 @@ const char* ParseInternal(const char* buf, const char* format, GuestTm& tm, Pars
             if (!state.hasWday) {
                 tm.tm_wday = CalculateDayOfWeek(fullYear, tm.tm_mon + 1, tm.tm_mday);
             }
-        } else if (state.hasYear && state.hasYday && !state.hasEpoch) {
+        } else if (state.hasYear && state.hasYday) {
             std::int64_t fullYear = static_cast<std::int64_t>(tm.tm_year) + 1900;
             if (!state.hasMon) {
                 const int daysInYear = IsLeapYear(fullYear) ? 366 : 365;
