@@ -161,6 +161,14 @@ static void TestTwoDigitYearAndCentury() {
     rem = strptime_nid_postfix(" 5", "%d", &tmSpaceDay);
     Require(rem != nullptr && *rem == '\0');
     Require(tmSpaceDay.tm_mday == 5);
+
+    rem = strptime_nid_postfix("\t5", "%d", &tmSpaceDay);
+    Require(rem != nullptr && *rem == '\0');
+    Require(tmSpaceDay.tm_mday == 5);
+
+    rem = strptime_nid_postfix("\n\t 7", "%e", &tmSpaceDay);
+    Require(rem != nullptr && *rem == '\0');
+    Require(tmSpaceDay.tm_mday == 7);
 }
 
 static void TestCompoundFormats() {
@@ -358,6 +366,14 @@ static void TestSpacePaddedHours() {
     Require(rem != nullptr && *rem == '\0');
     Require(tm12.tm_hour == 0);
     Require(tm12.tm_min == 5);
+
+    rem = strptime_nid_postfix("\t5", "%k", &tm);
+    Require(rem != nullptr && *rem == '\0');
+    Require(tm.tm_hour == 5);
+
+    rem = strptime_nid_postfix("\t6", "%l", &tm12);
+    Require(rem != nullptr && *rem == '\0');
+    Require(tm12.tm_hour == 6);
 
     Require(strptime_nid_postfix("24", "%k", &tm) == nullptr);
     Require(strptime_nid_postfix("0", "%l", &tm) == nullptr);

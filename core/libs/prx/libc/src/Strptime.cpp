@@ -300,7 +300,7 @@ const char* ParseInternal(const char* buf, const char* format, GuestTm& tm, Pars
             }
             case 'd':
             case 'e': {
-                while (*b == ' ') ++b;
+                while (std::isspace(static_cast<unsigned char>(*b))) ++b;
                 int val = 0;
                 if (!ParseDigits(b, 1, 2, 1, 31, val)) return nullptr;
                 tm.tm_mday = val;
@@ -494,14 +494,14 @@ const char* ParseInternal(const char* buf, const char* format, GuestTm& tm, Pars
                 break;
             }
             case 'k': {
-                while (*b == ' ') ++b;
+                while (std::isspace(static_cast<unsigned char>(*b))) ++b;
                 int val = 0;
                 if (!ParseDigits(b, 1, 2, 0, 23, val)) return nullptr;
                 state.hour24 = val;
                 break;
             }
             case 'l': {
-                while (*b == ' ') ++b;
+                while (std::isspace(static_cast<unsigned char>(*b))) ++b;
                 int val = 0;
                 if (!ParseDigits(b, 1, 2, 1, 12, val)) return nullptr;
                 state.hour12 = val;
