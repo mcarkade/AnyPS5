@@ -1600,6 +1600,12 @@ void strictFilterTableBounds() {
                           "Strict filter: virtual range is not file-backed",
                           "Strict filter accepted DT_RELA extending past PT_LOAD file end into trailing file bytes");
 
+    auto relaSlotOverflow = stdRela;
+    write<std::uint64_t>(relaSlotOverflow, 0x3E8, std::numeric_limits<std::uint64_t>::max() - 4);
+    requireFailureMessage([&] { (void)Relinker::MakeStrictUnusedNidFilter(testProgress)->Filter(references, relaSlotOverflow, input.Text, input.TextVaddr); },
+                          "Strict filter: relative relocation slot address overflow",
+                          "Strict filter accepted R_X86_64_RELATIVE slot overflowing the address space");
+
     auto sectionRelPastLoad = stdRela;
     write<std::uint64_t>(sectionRelPastLoad, 208, 0x70);
     write<std::uint64_t>(sectionRelPastLoad, 216, 0x70);

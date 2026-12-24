@@ -95,6 +95,8 @@ public:
             const auto rela = table(7, 0x6100002F, *relaSize);
             for (std::uint64_t offset = 0; offset < *relaSize; offset += 24) {
                 const auto slot = read<std::uint64_t>(*rela + offset);
+                if (slot > std::numeric_limits<VirtualAddress>::max() - 7)
+                    throw RelinkerException("Strict filter: relative relocation slot address overflow", slot);
                 const auto info = read<std::uint64_t>(*rela + offset + 8);
                 if (static_cast<std::uint32_t>(info) != 8) continue;
                 if (const auto symbol = info >> 32; symbol != 0) {
