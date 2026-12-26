@@ -623,6 +623,15 @@ char* GuestZoneName(int index) {
 }
 }
 
+int GuestZoneIsDst_nid_no_patch(std::string_view name) {
+    const ZoneScope zone;
+    for (int index = 0; index < 2; ++index) {
+        const char* candidate = GuestZoneName(index);
+        if (candidate != nullptr && name == candidate) return index;
+    }
+    return -1;
+}
+
 extern "C" {
 
 char* tzname_nid_postfix[2] = {GuestZoneName(0), GuestZoneName(1)};

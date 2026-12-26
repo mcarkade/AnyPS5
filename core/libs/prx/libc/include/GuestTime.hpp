@@ -1,5 +1,6 @@
 #pragma once
 #include <cstdint>
+#include <string_view>
 
 #include "prx/libc/include/general/VabiMacros.hpp"
 
@@ -17,6 +18,8 @@ struct GuestTm {
     int tm_isdst;
 };
 static_assert(sizeof(GuestTm) == 36);
+
+int GuestZoneIsDst_nid_no_patch(std::string_view name);
 
 extern "C" void LibcSetProcessTimeSource_nid_no_patch(std::uint64_t (APS5_VABI* source)());
 extern "C" void LibcSetRelativeSleep_nid_no_patch(void (APS5_VABI* sleep)(std::uint64_t nanos));
