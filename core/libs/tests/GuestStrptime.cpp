@@ -147,6 +147,10 @@ static void TestTwoDigitYearAndCentury() {
     Require(rem != nullptr && *rem == '\0');
     Require(tm.tm_year == 85);
 
+    rem = strptime_nid_postfix("20", "%C", &tm);
+    Require(rem != nullptr && *rem == '\0');
+    Require(tm.tm_year == 100);
+
     const char in68[] = "68";
     rem = strptime_nid_postfix(in68, "%y", &tm);
     Require(rem != nullptr && *rem == '\0');

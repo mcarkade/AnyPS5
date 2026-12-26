@@ -534,8 +534,7 @@ const char* ParseInternal(const char* buf, const char* format, GuestTm& tm, Pars
             tm.tm_year = ResolveTwoDigitYear(state.yearTwoDigit, state.century) - 1900;
             state.hasYear = true;
         } else if (state.century >= 0 && !state.hasIsoYear && state.isoYearTwoDigit < 0) {
-            const int existingYearInCentury = (tm.tm_year >= 0 ? tm.tm_year % 100 : (100 - ((-tm.tm_year) % 100)) % 100);
-            tm.tm_year = (state.century * 100 + existingYearInCentury) - 1900;
+            tm.tm_year = state.century * 100 - 1900;
             state.hasYear = true;
         }
 
