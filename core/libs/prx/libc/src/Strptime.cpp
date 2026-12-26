@@ -298,6 +298,7 @@ const char* ParseInternal(const char* buf, const char* format, GuestTm& tm, Pars
             }
             case 'd':
             case 'e': {
+                if (*f == 'e' && std::isspace(static_cast<unsigned char>(*b))) ++b;
                 while (*b == ' ') ++b;
                 int val = 0;
                 if (!ParseDigits(b, 1, 2, 1, 31, val)) return nullptr;

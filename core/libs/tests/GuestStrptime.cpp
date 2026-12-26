@@ -161,6 +161,10 @@ static void TestTwoDigitYearAndCentury() {
     rem = strptime_nid_postfix(" 5", "%d", &tmSpaceDay);
     Require(rem != nullptr && *rem == '\0');
     Require(tmSpaceDay.tm_mday == 5);
+
+    rem = strptime_nid_postfix("Nov\t7, 2026", "%b%e, %Y", &tmSpaceDay);
+    Require(rem != nullptr && *rem == '\0');
+    Require(tmSpaceDay.tm_mon == 10 && tmSpaceDay.tm_mday == 7 && tmSpaceDay.tm_year == 126);
 }
 
 static void TestCompoundFormats() {
