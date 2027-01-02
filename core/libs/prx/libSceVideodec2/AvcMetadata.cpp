@@ -348,7 +348,7 @@ Metadata Parse_nid_no_patch(State& state, std::span<const std::uint8_t> annexB) 
             else if (type == 12) flags.fillerDataPresentFlag = 1;
             else if (slice) {
                 const auto firstMb = bits.Unsigned();
-                bits.Unsigned(9);
+                metadata.bidirectional = bits.Unsigned(9) % 5 == 1 || metadata.bidirectional;
                 const auto ppsId = bits.Unsigned(255);
                 if (!state.pps[ppsId]) throw std::runtime_error("H.264 picture parameter set is unavailable");
                 const auto spsId = *state.pps[ppsId];

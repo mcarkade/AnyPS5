@@ -907,6 +907,7 @@ int APS5_VABI sceVideodec2Decode_nid_postfix(std::uint64_t handle, const InputDa
         tagged.avc.info.ptsData = picture.pts;
         tagged.avc.info.dtsData = picture.dts;
         tagged.avc.info.attachedData = picture.attached;
+        if (tagged.avc.bidirectional) decoder.context->strict_std_compliance = FF_COMPLIANCE_STRICT;
     }
     decoder.inputs.emplace(decoder.nextKey++, tagged);
     Send(decoder, packet);

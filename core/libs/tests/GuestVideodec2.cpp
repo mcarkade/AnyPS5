@@ -1173,6 +1173,50 @@ void testFlushAfterEveryUnit() {
     check(decode(true) == reference, "a flush after each access unit lost or changed the pictures that follow it");
 }
 
+void testAvcReorderDepthWithoutRestriction() {
+    constexpr std::array<std::uint8_t, 118> stream{
+        0x00, 0x00, 0x00, 0x01, 0x67, 0x64, 0x00, 0x0a, 0xac, 0xd9, 0x44, 0x79, 0x00, 0x00, 0x00, 0x01,
+        0x68, 0xeb, 0x81, 0xb2, 0xc8, 0xb0, 0x00, 0x00, 0x00, 0x01, 0x65, 0x88, 0x84, 0x00, 0xff, 0xfe,
+        0xf4, 0xa0, 0xf8, 0x14, 0xcc, 0xeb, 0x33, 0xca, 0xcc, 0x56, 0xbd, 0xa4, 0x4c, 0x6e, 0x77, 0x39,
+        0x73, 0x84, 0xef, 0x69, 0x00, 0x00, 0x00, 0x01, 0x41, 0x9a, 0x24, 0x67, 0xff, 0x90, 0xff, 0x99,
+        0x03, 0xff, 0xff, 0x9f, 0x8b, 0x71, 0xe6, 0xbc, 0x2d, 0x68, 0xdf, 0x23, 0x7a, 0x8e, 0x8d, 0x25,
+        0x13, 0x0e, 0xc0, 0x00, 0x00, 0x00, 0x01, 0x41, 0x9e, 0x42, 0x78, 0xaf, 0x38, 0x21, 0x00, 0x00,
+        0x00, 0x01, 0x01, 0x9e, 0x61, 0x74, 0x49, 0xff, 0x3c, 0x20, 0x00, 0x00, 0x00, 0x01, 0x01, 0x9e,
+        0x63, 0x6a, 0x49, 0xff, 0x3c, 0x21};
+    std::vector<std::size_t> starts{0};
+    for (std::size_t index = 0, slices = 0; index + 4 < stream.size(); ++index) {
+        if (stream[index] != 0 || stream[index + 1] != 0 || stream[index + 2] != 0 || stream[index + 3] != 1) continue;
+        const auto type = stream[index + 4] & 0x1fu;
+        if ((type == 1 || type == 5) && slices++ != 0) starts.push_back(index);
+    }
+    starts.push_back(stream.size());
+    const auto handle = createDecoder(CodecAvc, 100);
+    std::uint32_t alignment = 0;
+    const auto bytes = frameBufferBytes(&alignment);
+    std::vector<std::uint8_t> storage;
+    const auto buffer = AlignedFrameStorage(storage, bytes, alignment);
+    std::vector<std::uint64_t> order;
+    const auto take = [&](const OutputInfo& output) {
+        if (output.isValid) order.push_back(queryAvc(output).ptsData);
+        return output.isValid;
+    };
+    for (std::size_t unit = 0; unit + 1 < starts.size(); ++unit) {
+        const InputData input{sizeof(InputData), stream.data() + starts[unit], starts[unit + 1] - starts[unit], unit, unit, 0};
+        FrameBuffer frame{sizeof(FrameBuffer), buffer.data(), buffer.size(), false};
+        OutputInfo output{sizeof(OutputInfo)};
+        check(sceVideodec2Decode_nid_postfix(handle, &input, &frame, &output) == 0, "B-pyramid decode failed");
+        take(output);
+    }
+    for (;;) {
+        FrameBuffer frame{sizeof(FrameBuffer), buffer.data(), buffer.size(), false};
+        OutputInfo output{sizeof(OutputInfo)};
+        check(sceVideodec2Flush_nid_postfix(handle, &frame, &output) == 0, "B-pyramid flush failed");
+        if (!take(output)) break;
+    }
+    check(order == std::vector<std::uint64_t>{0, 3, 2, 4, 1}, "a B-pyramid stream without bitstream restriction lost or reordered a picture");
+    check(sceVideodec2DeleteDecoder_nid_postfix(handle) == 0, "delete failed");
+}
+
 void testDecodeAfterFlush() {
     std::vector<std::uint8_t> buffer(frameBufferBytes());
     const auto handle = createDecoder(1, 100);
@@ -1548,6 +1592,7 @@ int main(int argc, char** argv) {
         testOddVp9();
         testVp9PictureMetadata();
         testTenBit();
+        testAvcReorderDepthWithoutRestriction();
         testDecodeAfterFlush();
         testEmptyAccessUnit();
         testDiscardedFrameFlag();

@@ -21,6 +21,7 @@ static_assert(offsetof(PictureInfo, fixedFrameRateFlag) == 0x60 && offsetof(Pict
 
 struct Metadata {
     PictureInfo info{};
+    bool bidirectional = false;
     std::string unsupported;
 };
 
