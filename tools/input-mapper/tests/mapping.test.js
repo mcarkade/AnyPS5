@@ -572,6 +572,7 @@ test('captured media and browser keys round trip through INI bindings', () => {
     const keys = {
         MediaTrackNext: 'AudioNext', MediaTrackPrevious: 'AudioPrev', MediaStop: 'AudioStop',
         MediaPlayPause: 'AudioPlay', MediaSelect: 'MediaSelect',
+        LaunchMail: 'Mail', Eject: 'Eject', Power: 'Power', Sleep: 'Sleep',
         AudioVolumeMute: 'Mute', AudioVolumeUp: 'VolumeUp', AudioVolumeDown: 'VolumeDown',
         BrowserSearch: 'AC Search', BrowserHome: 'AC Home', BrowserBack: 'AC Back',
         BrowserForward: 'AC Forward', BrowserStop: 'AC Stop', BrowserRefresh: 'AC Refresh',

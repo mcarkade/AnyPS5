@@ -21,6 +21,7 @@ const codes = {
     AltLeft: 'Left Alt', AltRight: 'Right Alt', MetaLeft: 'Left GUI', MetaRight: 'Right GUI',
     MediaTrackNext: 'AudioNext', MediaTrackPrevious: 'AudioPrev', MediaStop: 'AudioStop',
     MediaPlayPause: 'AudioPlay', MediaSelect: 'MediaSelect',
+    LaunchMail: 'Mail', Eject: 'Eject', Power: 'Power', Sleep: 'Sleep',
     AudioVolumeMute: 'Mute', AudioVolumeUp: 'VolumeUp', AudioVolumeDown: 'VolumeDown',
     BrowserSearch: 'AC Search', BrowserHome: 'AC Home', BrowserBack: 'AC Back',
     BrowserForward: 'AC Forward', BrowserStop: 'AC Stop', BrowserRefresh: 'AC Refresh',
