@@ -815,12 +815,10 @@ int APS5_VABI sceVideodec2DeleteDecoder_nid_postfix(std::uint64_t handle) {
     return 0;
 }
 
-static void FlushCodec(AVCodecContext* context) {
-    avcodec_flush_buffers(context);
-    if (context->strict_std_compliance == FF_COMPLIANCE_STRICT) {
-        context->strict_std_compliance = FF_COMPLIANCE_NORMAL;
-        context->has_b_frames = 0;
-    }
+static void RestoreReorderDepth(AVCodecContext* context) {
+    if (context->strict_std_compliance != FF_COMPLIANCE_STRICT) return;
+    context->strict_std_compliance = FF_COMPLIANCE_NORMAL;
+    context->has_b_frames = 0;
 }
 
 int APS5_VABI sceVideodec2Decode_nid_postfix(std::uint64_t handle, const InputData* input, FrameBuffer* frame, OutputInfo* output) {
@@ -848,8 +846,9 @@ int APS5_VABI sceVideodec2Decode_nid_postfix(std::uint64_t handle, const InputDa
     ++decoder.decoded;
     const Picture picture{localInput.ptsData, localInput.dtsData, localInput.attachedData};
     if (decoder.flushing) {
-        FlushCodec(decoder.context);
+        avcodec_flush_buffers(decoder.context);
         decoder.hevc.afterEnd = true;
+        RestoreReorderDepth(decoder.context);
         decoder.flushing = false;
     }
     if (localInput.auSize > static_cast<std::uint64_t>(std::numeric_limits<int>::max())) throw std::runtime_error("Videodec2: invalid access unit");
@@ -959,10 +958,11 @@ int APS5_VABI sceVideodec2Reset_nid_postfix(std::uint64_t handle) {
         std::lock_guard ownersGuard(lock);
         std::erase_if(pictureOwners, [handle](const auto& owner) { return owner.second == handle; });
     }
-    FlushCodec(decoder.context);
+    avcodec_flush_buffers(decoder.context);
     decoder.hevc.afterEnd = true;
     decoder.ready.clear();
     decoder.inputs.clear();
+    RestoreReorderDepth(decoder.context);
     decoder.flushing = false;
     return 0;
 }
