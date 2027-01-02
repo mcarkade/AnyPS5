@@ -950,6 +950,12 @@ static Ngs2PendingControl CaptureCommandControl(Ngs2Voice& voice, const Ngs2Voic
 
 static void ApplyParam(Ngs2Voice& voice, const Ngs2VoiceParamHeader& param);
 
+static void SetLegacyUserFx(Ngs2Voice& voice, const Ngs2SubmixerVoiceUserFxParam& fx) {
+    voice.userFxHandler = fx.handler;
+    voice.userFxData = {fx.user_data0, fx.user_data1, fx.user_data2};
+    voice.userFxFlags = fx.handler ? voice.userFxFlags | 2u : 0;
+}
+
 void Ngs2Voice::ApplyPendingControls() {
     bool restart = false, stop = false, kill = false;
     std::uint32_t stopEvent = 0;
@@ -1010,9 +1016,7 @@ void Ngs2Voice::ApplyPendingControls() {
                 else if constexpr (std::is_same_v<TValue, Ngs2VoicePeakMeterParam>) Ngs2SetPeakMeter(*this, value.detect_type);
                 else if constexpr (std::is_same_v<TValue, Ngs2MasteringVoiceGainParam>) masteringGain = Ngs2MasteringGain{value.fbw_level, value.lfe_level};
                 else if constexpr (std::is_same_v<TValue, Ngs2SubmixerVoiceUserFxParam>) {
-                    userFxHandler = value.handler;
-                    userFxData = {value.user_data0, value.user_data1, value.user_data2};
-                    userFxFlags = value.handler ? 2 : 0;
+                    SetLegacyUserFx(*this, value);
                 } else if constexpr (std::is_same_v<TValue, Ngs2UserFxControl>) {
                     std::copy(value.param.begin(), value.param.end(), userFx[value.index].param.begin());
                     userFx[value.index].active = true;
@@ -1264,10 +1268,7 @@ static void ApplySamplerParam(Ngs2Voice& voice, const Ngs2VoiceParamHeader& para
         case SCE_NGS2_SAMPLER_VOICE_PARAM_FILTER: Ngs2SetFilter(voice, SamplerFilterParam(param)); break;
         case SCE_NGS2_SAMPLER_VOICE_PARAM_PEAK_METER: Ngs2SetPeakMeter(voice, ParamAs<Ngs2VoicePeakMeterParam>(param).detect_type); break;
         case SCE_NGS2_SAMPLER_VOICE_PARAM_USER_FX: {
-            const auto& fx = ParamAs<Ngs2SamplerVoiceUserFxParam>(param);
-            voice.userFxHandler = fx.handler;
-            voice.userFxData = {fx.user_data0, fx.user_data1, fx.user_data2};
-            voice.userFxFlags = fx.handler ? voice.userFxFlags | 2u : 0;
+            SetLegacyUserFx(voice, ParamAs<Ngs2SamplerVoiceUserFxParam>(param));
             break;
         }
         default: throw std::runtime_error("NGS2: sampler voice param " + Ngs2Hex(param.id) + " is not implemented");
@@ -1321,10 +1322,7 @@ static void ApplyParam(Ngs2Voice& voice, const Ngs2VoiceParamHeader& param) {
                 return;
             }
             if (param.id == SCE_NGS2_SUBMIXER_VOICE_PARAM_USER_FX) {
-                const auto& fx = ParamAs<Ngs2SubmixerVoiceUserFxParam>(param);
-                voice.userFxHandler = fx.handler;
-                voice.userFxData = {fx.user_data0, fx.user_data1, fx.user_data2};
-                voice.userFxFlags = fx.handler ? voice.userFxFlags | 2u : 0;
+                SetLegacyUserFx(voice, ParamAs<Ngs2SubmixerVoiceUserFxParam>(param));
                 return;
             }
             if (param.id != SCE_NGS2_SUBMIXER_VOICE_PARAM_SETUP) break;

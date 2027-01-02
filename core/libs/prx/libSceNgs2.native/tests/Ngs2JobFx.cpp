@@ -38,6 +38,44 @@ static int APS5_VABI Process(Ngs2UserFxProcessContext* context) {
     return SCE_NGS2_OK;
 }
 
+static int APS5_VABI StartAndReplace(Ngs2UserFxProcessContext* context) {
+    if (context->flags & 1u) {
+        const auto target = context->user_data0;
+        Event(target, SCE_NGS2_VOICE_EVENT_PLAY);
+        Patch(target, context->user_data1);
+        Control(target, SCE_NGS2_SUBMIXER_VOICE_PARAM_USER_FX,
+                Ngs2SubmixerVoiceUserFxParam{{}, Process, context->user_data2, 1, 0});
+    }
+    return SCE_NGS2_OK;
+}
+
+static void TestQueuedStartAndReplace() {
+    const auto firstBuffer = usedBuffers;
+    const auto system = CreateSystem();
+    const auto master = Mastering(system, 2);
+    const auto sender = Voice(CreateRack(system, SCE_NGS2_RACK_ID_SUBMIXER));
+    const auto target = Voice(CreateRack(system, SCE_NGS2_RACK_ID_SUBMIXER));
+    for (auto voice : {sender, target})
+        Control(voice, SCE_NGS2_SUBMIXER_VOICE_PARAM_SETUP, Ngs2SubmixerVoiceSetupParam{{}, 2, 0});
+    FxCalls original{}, replacement{};
+    Control(target, SCE_NGS2_SUBMIXER_VOICE_PARAM_USER_FX,
+            Ngs2SubmixerVoiceUserFxParam{{}, Process, reinterpret_cast<std::uintptr_t>(&original), 0, 0});
+    Control(sender, SCE_NGS2_SUBMIXER_VOICE_PARAM_USER_FX,
+            Ngs2SubmixerVoiceUserFxParam{{}, StartAndReplace, target, master, reinterpret_cast<std::uintptr_t>(&replacement)});
+    Patch(sender, master);
+    Event(sender, SCE_NGS2_VOICE_EVENT_PLAY);
+    std::array<float, Grain * 2> samples{};
+    const Ngs2RenderBufferInfo output{samples.data(), sizeof(samples), SCE_NGS2_WAVEFORM_TYPE_PCM_F32L, 2};
+    Require(sceNgs2SystemRender(system, &output, 1) == SCE_NGS2_OK);
+    Require(original.count == 0 && replacement.count == 0);
+    Require(sceNgs2SystemRender(system, &output, 1) == SCE_NGS2_OK);
+    Require(original.count == 0 && replacement.count == 1 && replacement.flags[0] == 3);
+    Require(sceNgs2SystemRender(system, &output, 1) == SCE_NGS2_OK);
+    Require(replacement.count == 2 && replacement.flags[1] == 0);
+    Require(sceNgs2SystemDestroy(system, nullptr) == SCE_NGS2_OK);
+    ResetBuffers(firstBuffer);
+}
+
 static int APS5_VABI SetupFx(Ngs2UserFx2SetupContext* context) {
     *static_cast<float*>(context->param) = 1.0f;
     return SCE_NGS2_OK;
@@ -324,6 +362,7 @@ static void TestDeferredSequence(std::uint32_t first, std::uint32_t second, std:
 }
 
 int main() {
+    TestQueuedStartAndReplace();
 #ifdef APS5_NGS2_PS4_LIBRARY
     TestDeferredSequence(SCE_NGS2_VOICE_EVENT_STOP, SCE_NGS2_VOICE_EVENT_PLAY | SCE_NGS2_VOICE_EVENT_RESUME, 3u);
     TestDeferredSequence(SCE_NGS2_VOICE_EVENT_PAUSE, 0, 5u);
