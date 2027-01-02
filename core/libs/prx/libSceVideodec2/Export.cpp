@@ -331,6 +331,8 @@ struct Decoder {
     bool flushing = false;
     std::array<Vp9PictureInfo, 8> vp9References{};
     Vp9PictureInfo vp9Colors{};
+    bool hevcSequenceStart = true;
+    bool discardRasl = false;
     Videodec2Hevc::State hevc;
     Videodec2Avc::State avc;
 
@@ -497,6 +499,35 @@ bool CarriesHevcSlice(std::span<const std::uint8_t> unit) {
         if (type < 32) return true;
     }
     return false;
+}
+
+bool DiscardsHevcRasl(Decoder& decoder, std::span<const std::uint8_t> unit) {
+    bool discarded = false;
+    bool sliced = false;
+    const std::size_t limit = unit.size() < 4 ? 0 : unit.size() - 1;
+    for (std::size_t index = FindStartCode(unit.data(), 0, limit); index < limit; index = FindStartCode(unit.data(), index + 3, limit)) {
+        const auto type = (unit[index + 3] >> 1u) & 0x3fu;
+        if (type == 36 || type == 37) decoder.hevcSequenceStart = true;
+        if (type >= 32 || sliced) continue;
+        sliced = true;
+        if (type >= 16 && type <= 21) {
+            decoder.discardRasl = type != 21 || decoder.hevcSequenceStart;
+            decoder.hevcSequenceStart = false;
+        }
+        discarded = decoder.discardRasl && (type == 8 || type == 9);
+    }
+    return discarded;
+}
+
+void KeepHevcParameterSets(std::span<const std::uint8_t> unit, std::vector<std::uint8_t>& kept) {
+    const std::size_t limit = unit.size() - 1;
+    for (std::size_t index = FindStartCode(unit.data(), 0, limit); index < limit;) {
+        const auto next = FindStartCode(unit.data(), index + 3, limit);
+        const auto type = (unit[index + 3] >> 1u) & 0x3fu;
+        const auto nal = unit.subspan(index, (next == limit ? unit.size() : next) - index);
+        if ((type >= 32 && type <= 34) || type == 36 || type == 37) kept.insert(kept.end(), nal.begin(), nal.end());
+        index = next;
+    }
 }
 
 bool StartsHevcIdr(std::span<const std::uint8_t> unit) {
@@ -841,6 +872,7 @@ int APS5_VABI sceVideodec2Decode_nid_postfix(std::uint64_t handle, const InputDa
     const Picture picture{localInput.ptsData, localInput.dtsData, localInput.attachedData};
     if (decoder.flushing) {
         avcodec_flush_buffers(decoder.context);
+        decoder.hevcSequenceStart = true;
         decoder.hevc.afterEnd = true;
         decoder.flushing = false;
     }
@@ -877,6 +909,13 @@ int APS5_VABI sceVideodec2Decode_nid_postfix(std::uint64_t handle, const InputDa
         return 0;
     }
     const auto unit = ToAnnexB(decoder, auSpan);
+    if (decoder.codec == CodecHevc && DiscardsHevcRasl(decoder, unit)) {
+        Videodec2Hevc::Parse_nid_no_patch(decoder.hevc, unit);
+        KeepHevcParameterSets(unit, decoder.parameterSets);
+        if (decoder.parameterSets.size() > MaxParameterSetsBytes) throw std::runtime_error("Videodec2: invalid access unit");
+        EmitDecoded(handle, decoder, frame, frame ? &localFrame : nullptr, output, localOutput);
+        return 0;
+    }
     if ((decoder.codec == CodecAvc && !CarriesAvcSlice(unit)) || (decoder.codec == CodecHevc && !CarriesHevcSlice(unit))) {
         if (decoder.parameterSets.size() + unit.size() > MaxParameterSetsBytes) throw std::runtime_error("Videodec2: invalid access unit");
         if (decoder.codec == CodecAvc) Videodec2Avc::Parse_nid_no_patch(decoder.avc, unit);
@@ -951,6 +990,7 @@ int APS5_VABI sceVideodec2Reset_nid_postfix(std::uint64_t handle) {
         std::erase_if(pictureOwners, [handle](const auto& owner) { return owner.second == handle; });
     }
     avcodec_flush_buffers(decoder.context);
+    decoder.hevcSequenceStart = true;
     decoder.hevc.afterEnd = true;
     decoder.ready.clear();
     decoder.inputs.clear();
