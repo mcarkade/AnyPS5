@@ -15,6 +15,7 @@ if(BUILD_TESTING)
         set_tests_properties(guest_playgo PROPERTIES ENVIRONMENT_MODIFICATION
             "PATH=path_list_prepend:$<TARGET_FILE_DIR:libScePlayGo>")
     endif()
+    set_property(TEST guest_playgo APPEND PROPERTY ENVIRONMENT_MODIFICATION "APS5_PLAYGO_UNLISTED_CHUNKS=unset:")
 
     add_test_executable(guest_playgo_bounds_tests ${LIBS_INCLUDE_DIR}/tests/GuestPlayGoBounds.cpp)
     target_include_directories(guest_playgo_bounds_tests PRIVATE ${LIBS_INCLUDE_DIR})
