@@ -1,0 +1,9 @@
+# libSceUsbd
+
+## change [libSceUsbd transfers, kernel drivers and host access]
+
+- [libSceUsbd transfers, kernel drivers and host access](../../../core/libs/prx/libSceUsbd/Export.cpp) (libSceUsbd) - a submitted transfer is copied into a host transfer whose completion copies the status, actual length and iso packet results back and then calls the title's callback from event handling; only the short-not-ok and add-zero-packet flags reach the host. `sceUsbdAttachKernelDriver` returns 0 as FreeBSD's stub does, `sceUsbdCheckConnected` reports a device gone when reading its configuration fails with `LIBUSB_ERROR_NO_DEVICE` (FreeBSD asks the kernel directly). When the host has no USB access, initialization keeps the empty device list and event handling waits for its timeout. Opening, descriptors, string and control requests, interface claims and an asynchronous control transfer were checked against an Xbox 360 controller on Windows; the transfer layout, the argument lists, the error codes and isochronous transfers are unverified on PS5
+
+## add Functional
+
+- [sceUsbdSubmitTransfer, sceUsbdFreeTransfer, sceUsbdCancelTransfer](../../../core/libs/prx/libSceUsbd/Export.cpp) (libSceUsbd) - not measured on a console; they follow FreeBSD 11.4 [libusb10.c](https://github.com/freebsd/freebsd-src/blob/d106002967eff712894ab8b5337bbbff106ce5e0/lib/libusb/libusb10.c) and [libusb10_io.c](https://github.com/freebsd/freebsd-src/blob/d106002967eff712894ab8b5337bbbff106ce5e0/lib/libusb/libusb10_io.c). The free-transfer flag frees the transfer after its callback, the free-buffer flag frees the buffer with the transfer through the application's `free`, and undefined flags are ignored. Cancelling an idle transfer that has a handle marks it cancelled and returns `0x80240005`. Closes when: measured on a PS5

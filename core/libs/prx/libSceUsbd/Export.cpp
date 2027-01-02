@@ -2,6 +2,7 @@
 #include <cstdint>
 #include <cstddef>
 #include "SceTypes.hpp"
+#include "prx/libc/include/Api.hpp"
 #include "prx/libc/include/General.hpp"
 #include "prx/libc/include/GuestArena.hpp"
 #include "prx/libc/include/PreciseWait.hpp"
@@ -38,7 +39,7 @@ constexpr std::uint8_t TRANSFER_TYPE_ISOCHRONOUS = 1;
 constexpr std::uint8_t TRANSFER_TYPE_BULK = 2;
 constexpr std::uint8_t TRANSFER_TYPE_INTERRUPT = 3;
 constexpr std::int32_t CONTROL_SETUP_SIZE = 8;
-constexpr std::uint8_t SUPPORTED_TRANSFER_FLAGS = LIBUSB_TRANSFER_SHORT_NOT_OK | LIBUSB_TRANSFER_ADD_ZERO_PACKET;
+constexpr std::uint8_t HOST_TRANSFER_FLAGS = LIBUSB_TRANSFER_SHORT_NOT_OK | LIBUSB_TRANSFER_ADD_ZERO_PACKET;
 constexpr std::uint16_t STRING_DESCRIPTOR_SIZE = 255;
 constexpr std::size_t HID_REPORT_ID_SLACK = 1;
 constexpr std::uint32_t STRING_DESCRIPTOR_TIMEOUT = 1000;
@@ -462,6 +463,7 @@ std::int32_t HandleEventsLocked(UsbdEvents& events, const UsbdTimeval* timeout) 
 
 void LIBUSB_CALL CompleteTransfer(libusb_transfer* host) {
     auto* guest = static_cast<UsbdTransfer*>(host->user_data);
+    const bool freeTransfer = (guest->flags & LIBUSB_TRANSFER_FREE_TRANSFER) != 0;
     guest->status = host->status;
     guest->actualLength = host->actual_length;
     for (int packet = 0; packet < host->num_iso_packets; ++packet) {
@@ -480,6 +482,7 @@ void LIBUSB_CALL CompleteTransfer(libusb_transfer* host) {
     libusb_free_transfer(host);
     Events().completions.fetch_add(1);
     if (guest->callback != nullptr) guest->callback(guest);
+    if (freeTransfer) sceUsbdFreeTransfer(guest);
 }
 
 libusb_context* CurrentContext() {
@@ -648,6 +651,7 @@ UsbdTransfer* APS5_VABI sceUsbdAllocTransfer(std::int32_t isoPackets) {
 
 void APS5_VABI sceUsbdFreeTransfer(UsbdTransfer* transfer) {
     if (transfer == nullptr) return;
+    const auto local = LoadTransferHeader(transfer, __func__);
     {
         auto& state = State();
         std::lock_guard lock(state.mutex);
@@ -656,6 +660,7 @@ void APS5_VABI sceUsbdFreeTransfer(UsbdTransfer* transfer) {
         }
         state.transfers.Erase(transfer);
     }
+    if ((local.flags & LIBUSB_TRANSFER_FREE_BUFFER) != 0) free_nid_postfix(local.buffer);
     std::free(transfer);
 }
 
@@ -827,7 +832,10 @@ std::int32_t APS5_VABI sceUsbdCancelTransfer(UsbdTransfer* transfer) {
     auto& state = State();
     std::lock_guard lock(state.mutex);
     const auto* found = state.transfers.Find(transfer);
-    if (found == nullptr || found->host == nullptr) return SCE_USBD_ERROR_NOT_FOUND;
+    if (found == nullptr || found->host == nullptr) {
+        if (found != nullptr && transfer->deviceHandle != nullptr) transfer->status = LIBUSB_TRANSFER_CANCELLED;
+        return SCE_USBD_ERROR_NOT_FOUND;
+    }
     return ToGuestError(libusb_cancel_transfer(found->host));
 }
 
@@ -1037,7 +1045,6 @@ std::int32_t APS5_VABI sceUsbdSubmitTransfer(UsbdTransfer* transfer) {
     }
     if (submitted.length < 0 || (submitted.length > 0 && submitted.buffer == nullptr)) return SCE_USBD_ERROR_INVALID_ARG;
     auto* handle = KnownHandle(submitted.deviceHandle, __func__);
-    if ((submitted.flags & ~SUPPORTED_TRANSFER_FLAGS) != 0) throw std::runtime_error(std::string(__func__) + ": transfer flags " + std::to_string(submitted.flags) + " are not supported");
     if (submitted.numIsoPackets < 0) return SCE_USBD_ERROR_INVALID_ARG;
     std::vector<UsbdIsoPacketDescriptor> packets;
     try {
@@ -1054,7 +1061,7 @@ std::int32_t APS5_VABI sceUsbdSubmitTransfer(UsbdTransfer* transfer) {
     auto* host = libusb_alloc_transfer(submitted.numIsoPackets);
     if (host == nullptr) return ToGuestError(LIBUSB_ERROR_NO_MEM);
     host->dev_handle = handle;
-    host->flags = submitted.flags;
+    host->flags = submitted.flags & HOST_TRANSFER_FLAGS;
     host->endpoint = submitted.endpoint;
     host->type = submitted.type;
     host->timeout = submitted.timeout;
