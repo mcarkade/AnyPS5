@@ -290,7 +290,6 @@ template <class T> Complex<T> Cacosh(Complex<T> z) {
     const T ry = __imag__ w;
     if (std::isnan(rx) && std::isnan(ry)) return Make<T>(ry, rx);
     if (std::isnan(rx)) return Make<T>(std::fabs(ry), rx);
-    if (std::isnan(ry)) return Make<T>(ry, ry);
     return Make<T>(std::fabs(ry), std::copysign(rx, __imag__ z));
 }
 

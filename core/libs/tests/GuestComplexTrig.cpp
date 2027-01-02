@@ -1,5 +1,6 @@
 #include "prx/libc/include/Api.hpp"
 #include "prx/libc/include/general/VabiMacros.hpp"
+#include <cfenv>
 #include <cmath>
 #include <cstdlib>
 
@@ -126,6 +127,12 @@ int main() {
     Require(std::isnan(__real__ nanReal) && __imag__ nanReal == 0.0 && std::signbit(__imag__ nanReal));
     const __complex__ double infiniteImaginary = ctanh_nid_postfix(Make(1.0, infinity));
     Require(std::isnan(__real__ infiniteImaginary) && std::isnan(__imag__ infiniteImaginary));
+    std::feclearexcept(FE_INVALID);
+    const auto infiniteAngle = ctanh_nid_postfix(Make(-0.0, infinity));
+    Require(__real__ infiniteAngle == 0 && std::signbit(__real__ infiniteAngle) && std::isnan(__imag__ infiniteAngle));
+    Require(std::fetestexcept(FE_INVALID) != 0);
+    const auto nanAngle = ctan_nid_postfix(Make(nan, -0.0));
+    Require(std::isnan(__real__ nanAngle) && __imag__ nanAngle == 0 && std::signbit(__imag__ nanAngle));
 
     Require(Near(catanh_nid_postfix(Make(3.0, 4.0)), 0.1175009073114339, 1.4099210495965755));
     Require(Near(catanh_nid_postfix(Make(-0.25, 2.0)), -0.04954423214593717, 1.1121113339878292));
@@ -186,6 +193,8 @@ int main() {
     Require(Close(__real__ largeHyperbolicCosine, std::log(2.0) + std::log(std::hypot(big, big))) && Close(__imag__ largeHyperbolicCosine, -3 * pi / 4));
     const __complex__ double cosineAtOne = cacos_nid_postfix(Make(1.0, -0.0));
     Require(__real__ cosineAtOne == 0.0 && __imag__ cosineAtOne == 0.0 && !std::signbit(__imag__ cosineAtOne));
+    const auto acoshNan = cacosh_nid_postfix(Make(0.0, nan));
+    Require(std::isnan(__real__ acoshNan) && Close(std::fabs(__imag__ acoshNan), pi / 2));
     const __complex__ double cosineNan = cacos_nid_postfix(Make(infinity, nan));
     Require(std::isnan(__real__ cosineNan) && std::isinf(__imag__ cosineNan));
     const __complex__ double sineNan = casinh_nid_postfix(Make(nan, -infinity));

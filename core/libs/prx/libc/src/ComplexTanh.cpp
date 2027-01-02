@@ -72,7 +72,10 @@ template <class T> Complex<T> Ctanh(Complex<T> z) {
     const T y = __imag__ z;
     if (std::isnan(x)) return Make<T>((x + 0) * (y + 0), y == 0 ? y : (x + 0) * (y + 0));
     if (std::isinf(x)) return Make<T>(std::copysign(T(1), x), std::copysign(T(0), std::isinf(y) ? y : Sin(y) * Cos(y)));
-    if (!std::isfinite(y)) return Make<T>(y - y, y - y);
+    if (!std::isfinite(y)) {
+        const T nan = y - y;
+        return Make<T>(x == 0 ? x : nan, nan);
+    }
     if (std::fabs(x) >= LargeMagnitude<T>) {
         const T exponential = Exp(-std::fabs(x));
         return Make<T>(std::copysign(T(1), x), 4 * Sin(y) * Cos(y) * exponential * exponential);

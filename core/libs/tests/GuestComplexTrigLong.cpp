@@ -150,6 +150,12 @@ int main() {
     Require(std::isnan(__real__ nanReal) && __imag__ nanReal == 0.0L && std::signbit(__imag__ nanReal));
     const __complex__ long double infiniteImaginary = ctanhl_nid_postfix(Make(1.0L, infinity));
     Require(std::isnan(__real__ infiniteImaginary) && std::isnan(__imag__ infiniteImaginary));
+    std::feclearexcept(FE_INVALID);
+    const auto infiniteAngle = ctanhl_nid_postfix(Make(-0.0L, infinity));
+    Require(__real__ infiniteAngle == 0 && std::signbit(__real__ infiniteAngle) && std::isnan(__imag__ infiniteAngle));
+    Require(std::fetestexcept(FE_INVALID) != 0);
+    const auto nanAngle = ctanl_nid_postfix(Make(nan, -0.0L));
+    Require(std::isnan(__real__ nanAngle) && __imag__ nanAngle == 0 && std::signbit(__imag__ nanAngle));
 
     Require(Near(catanhl_nid_postfix(Make(3.0L, 4.0L)), 0.1175009073114339L, 1.4099210495965755L));
     Require(Near(catanhl_nid_postfix(Make(-0.25L, 2.0L)), -0.04954423214593717L, 1.1121113339878292L));
@@ -216,6 +222,8 @@ int main() {
     Require(Close(__real__ largeHyperbolicCosine, std::log(2.0L) + std::log(std::hypot(nearMax, nearMax))) && Close(__imag__ largeHyperbolicCosine, -3 * pi / 4));
     const __complex__ long double cosineAtOne = cacosl_nid_postfix(Make(1.0L, -0.0L));
     Require(__real__ cosineAtOne == 0.0L && __imag__ cosineAtOne == 0.0L && !std::signbit(__imag__ cosineAtOne));
+    const auto acoshNan = cacoshl_nid_postfix(Make(0.0L, nan));
+    Require(std::isnan(__real__ acoshNan) && Close(std::fabs(__imag__ acoshNan), pi / 2));
     const __complex__ long double cosineNan = cacosl_nid_postfix(Make(infinity, nan));
     Require(std::isnan(__real__ cosineNan) && std::isinf(__imag__ cosineNan));
     const __complex__ long double sineNan = casinhl_nid_postfix(Make(nan, -infinity));

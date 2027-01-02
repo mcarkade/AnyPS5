@@ -80,6 +80,8 @@ int main() {
     Require(__real__ infiniteAngle == 0.0f && std::signbit(__real__ infiniteAngle) && std::isnan(__imag__ infiniteAngle));
     Require(std::fetestexcept(FE_INVALID) != 0);
     Require(Near(cacoshf_nid_postfix(one), 0.0f, 0.0f));
+    const auto acoshNan = cacoshf_nid_postfix(Make(-0.0f, std::numeric_limits<float>::quiet_NaN()));
+    Require(std::isnan(__real__ acoshNan) && std::fabs(__imag__ acoshNan) == pi / 2);
     Require(Near(cexpf_nid_postfix(zero), 1.0f, 0.0f));
     Require(Near(clogf_nid_postfix(one), 0.0f, 0.0f));
     const auto closeToOne = clogf_nid_postfix(Make(1.0f, 0x1p-60f));
