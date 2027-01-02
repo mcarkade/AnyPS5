@@ -177,7 +177,7 @@ MouseSensitivity = 2.5
 
 When a text entry dialog opens, release any held buttons and center the left stick. Use the D-pad or left stick to highlight a key and press Cross to type it. You can also type directly on the computer keyboard.
 
-During play, the [default bindings](#default-bindings) map Return to Cross and Escape to Options. In a text entry dialog (`sceImeDialogInit`), Return accepts the text and Escape cancels the dialog. In a multiline field opened with `sceImeOpen`, Return inserts a line break. Use R2 to submit the text.
+During play, the [default bindings](#default-bindings) map Return to Cross and Escape to Options. In a text entry dialog (`sceImeDialogInit`), Return accepts the text and Escape cancels the dialog. In a multiline field opened with `sceImeOpen`, Return inserts a line break. Use R2 to submit the text. Without a controller, R2 is the right mouse button; in a title that has opened the mouse, turn `ToggleMouse` on (F7 by default) before the field opens, because F7 does nothing while the field is open.
 
 | Controller | Action |
 |---|---|
@@ -187,7 +187,7 @@ During play, the [default bindings](#default-bindings) map Return to Cross and E
 | L1 + Square | Clear the entire field |
 | L2 | Cycle through Shift, Caps Lock and lowercase on the letter layouts |
 | L3 | Switch between plain and accented letters |
-| L2 + Triangle | Switch between letters and symbols |
+| L2 + Triangle | Switch between letters and symbols. Pressing L2 first also changes the letter case; pressing Triangle first also types a space |
 | R2 or the on-screen Done key | Submit |
 | Circle | Cancel |
 
