@@ -20,6 +20,7 @@
 .warnings li{overflow-wrap:anywhere}
 
 :root[dir=rtl] h1,:root[dir=rtl] .eyebrow{letter-spacing:normal}
+#archive-name,.app-list strong,#patch-active,#current-file{unicode-bidi:plaintext}
 :root[dir=rtl] code,:root[dir=rtl] .choices span{direction:ltr;unicode-bidi:isolate}
 :root:not([lang=ar]) .arabic-credit{display:none}
 #status[data-inspection-complete]:not(:focus-within),
