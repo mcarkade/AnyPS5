@@ -1039,8 +1039,17 @@ void testAvcRecoveryPoint() {
     check(play(units) == 1, "a new decoder did not return the recovery point picture alone");
     check(play(units) == 1, "a decoder did not return the recovery point picture alone after a flush");
     check(play(accessUnits(false)) == PictureHashes.size(), "a stream from an IDR picture lost a picture after a recovery point");
+    constexpr std::size_t message = 38;
+    constexpr std::size_t slice = 46;
+    const std::array<std::vector<std::uint8_t>, 3> staged{std::vector<std::uint8_t>(stream.begin(), stream.begin() + slice), std::vector<std::uint8_t>(stream.begin() + slice, stream.begin() + second), units[1]};
+    check(sceVideodec2Reset_nid_postfix(handle) == 0, "reset failed");
+    check(play(staged) == 1, "a recovery point message sent ahead of its picture was lost");
     check(sceVideodec2Reset_nid_postfix(handle) == 0, "reset failed");
     check(play(units) == 1, "a decoder did not return the recovery point picture alone after a reset");
+    auto unmarked = units[0];
+    unmarked.erase(unmarked.begin() + message, unmarked.begin() + slice);
+    check(sceVideodec2Reset_nid_postfix(handle) == 0, "reset failed");
+    checkThrows([&] { play(std::array{unmarked, units[1]}); });
     check(sceVideodec2DeleteDecoder_nid_postfix(handle) == 0, "delete failed");
 }
 
