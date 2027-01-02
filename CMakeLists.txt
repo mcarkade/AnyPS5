@@ -299,18 +299,7 @@ if((ANYPS5_LTO OR ANYPS5_MARCH) AND NOT CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
     message(FATAL_ERROR "ANYPS5_LTO and ANYPS5_MARCH require GCC")
 endif()
 if(ANYPS5_LTO)
-    include(CheckIPOSupported)
-    check_ipo_supported(RESULT anyps5IpoSupported OUTPUT anyps5IpoOutput LANGUAGES CXX)
-    if(NOT anyps5IpoSupported)
-        message(FATAL_ERROR "ANYPS5_LTO: ${anyps5IpoOutput}")
-    endif()
-    set(CMAKE_INTERPROCEDURAL_OPTIMIZATION ON)
-    set(ANYPS5_LTO_JOBS 4 CACHE STRING "Parallel code generation jobs of one link-time optimized link")
-    set(CMAKE_CXX_COMPILE_OPTIONS_IPO -flto=${ANYPS5_LTO_JOBS} -fno-fat-lto-objects)
-    set(ANYPS5_LTO_EXCLUDE "libc;libkernel;windows_seh_personalities" CACHE STRING "Targets built without link-time optimization: the lto1 of GCC 15.2 MinGW crashes on them")
-    set(ANYPS5_LTO_LINK_JOBS 2 CACHE STRING "Link-time optimized links that Ninja runs at once")
-    set_property(GLOBAL APPEND PROPERTY JOB_POOLS anyps5_lto_link=${ANYPS5_LTO_LINK_JOBS})
-    set(CMAKE_JOB_POOL_LINK anyps5_lto_link)
+    include(cmake/Lto.cmake)
 endif()
 function(anyps5_apply_lto_exclusions)
     if(ANYPS5_LTO)
@@ -1660,3 +1649,13 @@ add_subdirectory(core/libs)
 add_subdirectory(core/relinker)
 add_subdirectory(tools/library-oracle)
 anyps5_apply_lto_exclusions()
+
+if(BUILD_TESTING AND CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT CMAKE_CROSSCOMPILING
+        AND CMAKE_GENERATOR STREQUAL "Ninja" AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+    add_test(NAME lto_job_limits COMMAND "${CMAKE_CTEST_COMMAND}"
+        --build-and-test "${CMAKE_SOURCE_DIR}/cmake/tests/lto" "${CMAKE_BINARY_DIR}/tests/lto"
+        --build-generator Ninja --build-makeprogram "${CMAKE_MAKE_PROGRAM}"
+        --build-options "-DCMAKE_CXX_COMPILER=${CMAKE_CXX_COMPILER}" "-DCMAKE_C_COMPILER=${CMAKE_C_COMPILER}"
+            -DANYPS5_LTO_JOBS=1 -DCMAKE_JOB_POOLS=compile=2 -DCMAKE_JOB_POOL_COMPILE=compile)
+    set_tests_properties(lto_job_limits PROPERTIES TIMEOUT 30)
+endif()
