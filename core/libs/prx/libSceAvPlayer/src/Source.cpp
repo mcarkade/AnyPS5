@@ -1084,6 +1084,7 @@ private:
                 });
                 if (stopping) break;
                 requested = reposition;
+                if (requested && audio.switchTo >= 0) audio.stream = audio.switchTo;
                 if (!requested && demuxState == DemuxState::Loop) {
                     if (!looping) {
                         finish(DemuxState::End);
@@ -1099,7 +1100,7 @@ private:
                 awaitingPacket = false;
                 {
                     std::lock_guard lock(mutex);
-                    if (reposition != requested) continue;
+                    if (reposition != requested || (audio.switchTo >= 0 && audio.switchTo != audio.stream)) continue;
                     reposition.reset();
                     if (result < 0 && (requested->announce || deferredLoopError)) {
                         deferredLoopError = false;

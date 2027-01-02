@@ -2416,6 +2416,33 @@ void TestCoarseVideoTimeBaseOrigin() {
     Check(sceAvPlayerClose(player) == 0, "coarse media close failed");
 }
 
+void TestAudioSwitchAtStart() {
+    auto movie = Movie;
+    const auto edits = FindBoxes(movie, "edts");
+    Check(edits.size() == 3, "unexpected track edits");
+    std::memcpy(movie.data() + edits[EnglishAudioStream] + 4, "free", 4);
+    std::ofstream("app0/switch.mp4", std::ios::binary).write(reinterpret_cast<const char*>(movie.data()), static_cast<std::streamsize>(movie.size()));
+    const auto firstFrame = [](bool change) {
+        Events events;
+        auto init = InitData(&events);
+        auto* player = sceAvPlayerInit(&init);
+        Check(player != nullptr, "audio switch init failed");
+        Check(sceAvPlayerAddSource(player, "/app0/switch.mp4") == 0, "audio switch source failed");
+        Check(sceAvPlayerEnableStream(player, change ? EnglishAudioStream : FrenchAudioStream) == 0, "audio switch enable failed");
+        Check(sceAvPlayerStart(player) == 0, "audio switch start failed");
+        AvPlayer::SetAvPlayerClockForTest_nid_no_patch(player, 0.0);
+        if (change) Check(sceAvPlayerChangeStream(player, EnglishAudioStream, FrenchAudioStream) == 0, "audio switch failed");
+        AvPlayerFrameInfo sound{};
+        Check(WaitFor([&] { return sceAvPlayerGetAudioData(player, &sound) && std::memcmp(sound.details.audio.language_code, "fra", 4) == 0; }), "no French audio");
+        CheckAudioFrame(sound, 1, "fra");
+        Check(sound.timestamp == 0, "French audio started late at " + std::to_string(sound.timestamp));
+        std::vector<std::uint8_t> frame(sound.p_data, sound.p_data + sound.details.audio.size);
+        Check(sceAvPlayerClose(player) == 0, "audio switch close failed");
+        return frame;
+    };
+    Check(firstFrame(true) == firstFrame(false), "switching audio tracks lost the first AAC frame's preroll");
+}
+
 void TestRestartAfterPausedJumpKeepsClockRunning() {
     Events events;
     AvPlayerInitData init = InitData(&events);
@@ -4283,6 +4310,7 @@ int main(int argc, char** argv) {
         TestVp9OpusPlayback();
         TestChangeStream();
         TestSeekDuringStreamChange();
+        TestAudioSwitchAtStart();
         TestExtendedExports();
         TestSampleAspect();
         TestVariableDurationVideoSeek();
