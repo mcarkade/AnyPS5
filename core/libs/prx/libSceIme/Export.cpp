@@ -310,6 +310,17 @@ EditDelta ComputeEditDelta(const std::u16string& before, const std::u16string& a
             static_cast<std::int32_t>(afterTail - prefix) - static_cast<std::int32_t>(beforeTail - prefix)};
 }
 
+bool IsEditPair(char16_t first, char16_t second) {
+    return (IsHighSurrogate(first) && IsLowSurrogate(second)) || (first == u'\r' && second == u'\n');
+}
+
+void AdvanceCaretPastEditPair(Session& session) {
+    if (session.caret > session.text.size()) session.caret = static_cast<std::uint32_t>(session.text.size());
+    if (session.caret > 0 && session.caret < session.text.size() && IsEditPair(session.text[session.caret - 1], session.text[session.caret])) {
+        ++session.caret;
+    }
+}
+
 void NormalizeCaret(Session& session) {
     if (session.caret > session.text.size()) session.caret = static_cast<std::uint32_t>(session.text.size());
     if (session.caret > 0 && session.caret < session.text.size() &&
@@ -369,6 +380,7 @@ bool CommitFilteredEdit(Session& session, const std::u16string* filtered, const 
         session.text = *filtered;
         if (erased && currentCaret == tentativeCaret) session.caret = editCaret;
         NormalizeCaret(session);
+        if (!erased) AdvanceCaretPastEditPair(session);
     }
     if (session.text == oldText) {
         RestoreRefusedFilteredEdit(session, oldText, oldCaret, tentativeCaret, currentCaret);
@@ -424,10 +436,6 @@ EditOutcome Insert(Session& session, std::u16string units) {
     session.text.insert(oldCaret, accepted);
     session.caret += static_cast<uint32_t>(accepted.size());
     return CommitEdit(session, oldText, oldCaret, oldCaret, static_cast<int32_t>(accepted.size()));
-}
-
-bool IsEditPair(char16_t first, char16_t second) {
-    return (IsHighSurrogate(first) && IsLowSurrogate(second)) || (first == u'\r' && second == u'\n');
 }
 
 std::size_t UnitsBefore(const std::u16string& text, uint32_t caret) {
@@ -546,13 +554,6 @@ void RefreshProjectedAfterMutation(Session& session) {
         session.projectedDirty = false;
     } else {
         session.projectedDirty = true;
-    }
-}
-
-void AdvanceCaretPastEditPair(Session& session) {
-    if (session.caret > session.text.size()) session.caret = static_cast<std::uint32_t>(session.text.size());
-    if (session.caret > 0 && session.caret < session.text.size() && IsEditPair(session.text[session.caret - 1], session.text[session.caret])) {
-        ++session.caret;
     }
 }
 

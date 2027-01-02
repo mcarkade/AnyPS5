@@ -165,6 +165,16 @@ int32_t APS5_VABI SetInsideFilter(char16_t* outText, uint32_t* outTextLength, co
     return 0;
 }
 
+int32_t APS5_VABI ExpandLineBreakFilter(char16_t* outText, uint32_t* outTextLength, const char16_t* sourceText, uint32_t sourceTextLength) {
+    uint32_t length = 0;
+    for (uint32_t i = 0; i < sourceTextLength; ++i) {
+        if (sourceText[i] == u'\n' && (i == 0 || sourceText[i - 1] != u'\r')) outText[length++] = u'\r';
+        outText[length++] = sourceText[i];
+    }
+    *outTextLength = length;
+    return 0;
+}
+
 bool g_setSameInsideFirstCall = true;
 
 int32_t APS5_VABI SetSameTextInsideFilter(char16_t* outText, uint32_t* outTextLength, const char16_t* sourceText,
@@ -854,6 +864,22 @@ void CheckTextFilter() {
     RequireText(Drain().at(0), EventUpdateText, u"a\r\n\r\nYb", 6, 5, 1);
     g_caretInsideIndex = 0;
     Require(sceImeClose_nid_postfix() == 0, "close the line break caret session");
+
+    buffers = Buffers{};
+    param = MakeParam(buffers, 8);
+    param.option = 1;
+    std::memcpy(buffers.text, u"xy", sizeof(u"xy"));
+    param.filter = reinterpret_cast<ImeTextFilter>(&ExpandLineBreakFilter);
+    Require(sceImeOpen_nid_postfix(&param, nullptr) == 0, "open with a filter that expands line breaks");
+    Drain();
+    Caret middle{};
+    middle.index = 1;
+    Require(sceImeSetCaret(&middle) == 0, "place the caret between the letters");
+    Publish(ImeHostInputKind::Text, "\n");
+    RequireText(Drain().at(0), EventUpdateText, u"x\r\ny", 3, 1, 2);
+    Publish(ImeHostInputKind::Text, "z");
+    RequireText(Drain().at(0), EventUpdateText, u"x\r\nzy", 4, 3, 1);
+    Require(sceImeClose_nid_postfix() == 0, "close the expanded line break session");
 }
 
 void CheckRefusedFilterKeepsCaret() {
