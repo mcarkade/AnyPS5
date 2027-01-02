@@ -121,7 +121,6 @@ struct AddonEntry {
     std::string mount_point;
     std::string alias_identity;
     std::filesystem::path host_path;
-    bool has_host_path = false;
     bool mounted = false;
 };
 
@@ -144,17 +143,12 @@ std::vector<AddonEntry>& AddonEntries() {
                 entry.mount_point = defaultMount;
             }
             entry.alias_identity = MountAliasIdentity(entry.mount_point);
-            std::error_code ec;
-            const auto resolved = ResolveDiskPath_nid_no_patch(entry.mount_point.c_str());
-            if (std::filesystem::is_directory(resolved, ec)) {
-                entry.host_path = resolved;
-                entry.has_host_path = true;
-            }
+            entry.host_path = ResolveDiskPath_nid_no_patch(entry.mount_point.c_str());
             list.push_back(entry);
             ++index;
         }
         for (const auto& entry : list) {
-            if (entry.has_host_path) BlockPathAlias_nid_no_patch(entry.mount_point.c_str());
+            if (!entry.alias_identity.empty()) BlockPathAlias_nid_no_patch(entry.mount_point.c_str());
         }
         return list;
     }();
@@ -182,10 +176,14 @@ static int MountAddon(const char* label, AppContentMountPoint* mount_point) {
     auto& addons = AddonEntries();
     for (auto& addon : addons) {
         if (std::strncmp(addon.info.entitlement_label.data, label, sizeof(addon.info.entitlement_label.data)) == 0) {
-            if (!addon.has_host_path) return SCE_APP_CONTENT_ERROR_NOT_FOUND;
             if (std::any_of(addons.begin(), addons.end(), [&](const AddonEntry& other) {
                     return other.mounted && other.alias_identity == addon.alias_identity;
                 })) return SCE_APP_CONTENT_ERROR_BUSY;
+            const int savedErrno = errno;
+            std::error_code error;
+            const bool available = std::filesystem::is_directory(addon.host_path, error);
+            errno = savedErrno;
+            if (!available) return SCE_APP_CONTENT_ERROR_NOT_FOUND;
             AppContentMountPoint output{};
             std::memcpy(output.data, addon.mount_point.data(), addon.mount_point.size());
             const bool copied = GuestCopyOut_nid_no_patch(mount_point, &output, sizeof(output));

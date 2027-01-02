@@ -515,6 +515,22 @@ int main(int argc, char** argv) {
     Require(access_nid_postfix("/custom_dlc1/sample1.txt", 0) == -1);
     Require(sceAppContentAddcontUnmount(&mountPoint1) == ErrorNotFound);
 
+    std::filesystem::rename("addcont0", "dlc_missing");
+    AppContentMountPoint unavailable{};
+    std::memset(&unavailable, 0x5a, sizeof(unavailable));
+    const auto untouched = unavailable;
+    errno = EBUSY;
+    Require(sceAppContentAddcontMount(0, &label0, &unavailable) == ErrorNotFound);
+    Require(errno == EBUSY);
+    Require(std::memcmp(&unavailable, &untouched, sizeof(unavailable)) == 0);
+    Require(access_nid_postfix("/dlc_missing/sample.txt", 0) == -1);
+    Require(sceAppContentAddcontMountByEntitlemetId("ADDONNODIR000001", &mountPointNoDir) == 0);
+    Require(std::strcmp(mountPointNoDir.data, "/dlc_missing") == 0);
+    Require(access_nid_postfix("/dlc_missing/sample.txt", 0) == 0);
+    Require(sceAppContentAddcontUnmount(&mountPointNoDir) == 0);
+    Require(access_nid_postfix("/dlc_missing/sample.txt", 0) == -1);
+    std::filesystem::rename("dlc_missing", "addcont0");
+
     AppContentMountPoint idMount{};
     Require(sceAppContentAddcontMountByEntitlemetId("ADDON00000000001", &idMount) == 0);
     Require(std::strcmp(idMount.data, "/addcont0") == 0);
