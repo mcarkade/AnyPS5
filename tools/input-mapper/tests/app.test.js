@@ -1100,6 +1100,40 @@ test('a chord search result stays visible while changing its buttons in the open
     assert.equal(document.activeElement, search);
 });
 
+test('each chord group identifies its binding and marks an unfinished chord on the value', async t => {
+    const app = await setup(t, 'chord-labels');
+    await app.importFile('input.ini', 'Screenshot = PAD:L1\nScreenshot = PAD:R1\n');
+    const [first, second] = app.get('mappings').querySelectorAll('.chord-picker');
+    assert.equal(first.getAttribute('aria-label'), 'Screenshot binding 1 input value');
+    assert.equal(second.getAttribute('aria-label'), 'Screenshot binding 2 input value');
+
+    const l1 = first.querySelectorAll('input').find(input => input.value === 'L1');
+    const change = () => first.querySelector('.chord-buttons').dispatchEvent(new Event('change'));
+    l1.checked = false;
+    change();
+    assert.equal(first.getAttribute('aria-invalid'), 'true');
+    assert.equal(first.closest('.binding').querySelector('.dropdown-trigger').getAttribute('aria-invalid'), 'false');
+    assert.equal(second.getAttribute('aria-invalid'), 'false');
+    l1.checked = true;
+    change();
+    assert.equal(first.getAttribute('aria-invalid'), 'false');
+    assert.equal(app.get('preview').value, 'Screenshot = PAD:L1\nScreenshot = PAD:R1\n');
+});
+
+test('adding a binding marks only the field that still needs a choice', async t => {
+    const app = await setup(t, 'binding-validation');
+    const mappings = app.get('mappings');
+    mappings.querySelector('[data-action="Cross"] .add-binding').click();
+    const invalid = () => mappings.querySelectorAll('[aria-invalid="true"]').map(control => control.getAttribute('aria-label'));
+    assert.deepEqual(invalid(), ['Cross binding 1 input value']);
+    changeValue(mappings.querySelector('select'), '');
+    assert.deepEqual(invalid(), ['Cross binding 1 input type']);
+    changeValue(mappings.querySelector('select'), 'MOUSE');
+    assert.deepEqual(invalid(), ['Cross binding 1 input value']);
+    changeValue(mappings.querySelectorAll('select')[1], 'Left');
+    assert.deepEqual(invalid(), []);
+});
+
 test('new pad bindings can switch Turbo on and off without losing the key or mouse button', async t => {
     const app = await setup(t, 'edit-turbo');
     const cross = () => app.get('mappings').querySelector('[data-action="Cross"]');

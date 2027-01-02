@@ -318,6 +318,7 @@ function renderCategories() {
 
 function renderChordControl(entry, label) {
     const control = element('details', undefined, 'chord-picker');
+    control.setAttribute('aria-label', label);
     const summary = element('summary');
     const options = element('div', undefined, 'chord-buttons');
     const selection = new Set(entry.value.split('+'));
@@ -623,8 +624,11 @@ function updateOutput() {
     const rows = [...document.querySelectorAll('.binding')];
     const renderedEntries = groups.flatMap(group => group.actions.flatMap(action => entries.filter(entry => entry.action === action)));
     rows.forEach((row, index) => {
-        const invalid = result.errors.some(error => entries[error.index] === renderedEntries[index]);
-        for (const control of row.querySelectorAll('.dropdown-trigger')) control.setAttribute('aria-invalid', String(invalid));
+        const entry = renderedEntries[index];
+        const invalid = result.errors.some(error => entries[error.index] === entry);
+        const [type, value = row.querySelector('.chord-picker')] = row.querySelectorAll('.dropdown-trigger');
+        type.setAttribute('aria-invalid', String(invalid && !entry.type));
+        value.setAttribute('aria-invalid', String(invalid && Boolean(entry.type)));
     });
     const invalidSettings = new Set(settingErrors.map(error => settings[error.index].name));
     for (const [name, control] of settingControls) control.setAttribute('aria-invalid', String(invalidSettings.has(name)));
