@@ -492,7 +492,6 @@ Metadata Parse_nid_no_patch(State& state, std::span<const std::uint8_t> annexB) 
                 if (type >= 16 && type <= 21) bits.Skip(1);
                 const auto pps = bits.Unsigned(63);
                 if (!state.pps[pps]) throw std::runtime_error("HEVC picture parameter set is unavailable");
-                if (!state.pps[pps]->unsupported.empty() && metadata.unsupported.empty()) metadata.unsupported = state.pps[pps]->unsupported;
                 const auto sps = state.pps[pps]->sps;
                 if (pictureSps && (first || *pictureSps != sps)) throw std::runtime_error("multiple HEVC pictures in one access unit");
                 if (picturePps && *picturePps != pps) throw std::runtime_error("HEVC slices in one picture reference different parameter sets");
@@ -514,10 +513,7 @@ Metadata Parse_nid_no_patch(State& state, std::span<const std::uint8_t> annexB) 
                     flags.vpsPresent = 1;
                     auto [id, vps] = ParseVps(bits);
                     vps.bytes = bytes;
-                    if (state.vps[id]) {
-                        vps.unsupported = state.vps[id]->unsupported;
-                        if (state.vps[id]->bytes != bytes) vps.unsupported = "HEVC VPS replacement metadata is unsupported until decoder recreation";
-                    }
+                    if (state.activeVps == id && state.vps[id]->bytes != bytes) state.activeVps.reset();
                     state.vps[id] = std::move(vps);
                 } else if (type == 33) {
                     flags.spsPresent = 1;
@@ -528,12 +524,7 @@ Metadata Parse_nid_no_patch(State& state, std::span<const std::uint8_t> annexB) 
                 } else if (type == 34) {
                     flags.ppsPresent = 1;
                     const auto id = bits.Unsigned(63);
-                    Pps pps{bits.Unsigned(15), bytes, {}};
-                    if (state.pps[id]) {
-                        pps.unsupported = state.pps[id]->unsupported;
-                        if (state.pps[id]->bytes != bytes) pps.unsupported = "HEVC PPS replacement metadata is unsupported until decoder recreation";
-                    }
-                    state.pps[id] = std::move(pps);
+                    state.pps[id] = Pps{bits.Unsigned(15)};
                 } else if (type == 35) flags.delimiterPresent = 1;
                 else if (type == 36) flags.endSequencePresent = 1;
                 else if (type == 37) flags.endStreamPresent = 1;
@@ -560,11 +551,14 @@ Metadata Parse_nid_no_patch(State& state, std::span<const std::uint8_t> annexB) 
     metadata.info = sps.info;
     const bool newSequence = !state.hadPicture || (*pictureType >= 16 && *pictureType <= 20) || (*pictureType == 21 && state.afterEnd);
     if (newSequence) {
+        state.activeVps = sps.vps;
         state.activeSps = pictureSps;
         state.preferredTransfer.reset();
         state.transferUnsupported.clear();
     } else if (state.activeSps != pictureSps && metadata.unsupported.empty()) {
         metadata.unsupported = "HEVC SPS changed within a coded video sequence";
+    } else if (state.activeVps != sps.vps && metadata.unsupported.empty()) {
+        metadata.unsupported = "HEVC VPS changed within a coded video sequence";
     }
     if ((state.afterEnd || !state.hadPicture) && !flags.irap)
         state.transferUnsupported = "HEVC non-IRAP continuation after reset/flush is unsupported";
@@ -584,7 +578,6 @@ Metadata Parse_nid_no_patch(State& state, std::span<const std::uint8_t> annexB) 
     } else if (!metadata.info.timingInfoPresent && selectedVps->timing) {
         if (metadata.unsupported.empty()) metadata.unsupported = "HEVC VPS-only timing projection is unsupported";
     }
-    if (selectedVps && !selectedVps->unsupported.empty() && metadata.unsupported.empty()) metadata.unsupported = selectedVps->unsupported;
     if (metadata.info.frameFieldInfoPresent) {
         try {
             if (timing.empty()) throw std::runtime_error("HEVC picture timing is unavailable");

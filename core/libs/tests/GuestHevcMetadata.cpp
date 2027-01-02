@@ -664,15 +664,14 @@ void ParameterReplacements() {
         decoder.frame.frameBuffer = nextBuffer.data();
         decoder.Decode(type == 0 ? original : Replacement(type), 20);
         Require(sceVideodec2Flush_nid_postfix(decoder.handle, &decoder.frame, &decoder.output) == 0 && decoder.output.isValid, "decode repeated or replaced parameter sets");
-        if (type == 0) Require(decoder.Query().attachedData == 3020, "identical repeated headers remain supported");
-        else CheckProjectionWrites(decoder);
+        Require(decoder.Query().attachedData == 3020, "repeated or replaced parameter sets lost the picture info");
         Videodec2Hevc::PictureInfo old{sizeof(old)};
         Require(sceVideodec2GetHevcPictureInfo_nid_postfix(&previous, &old) == 0 && old.isValid && old.attachedData == 3010, "previous picture metadata remains immutable after parameter updates");
         if (type != 0) {
             Require(sceVideodec2Reset_nid_postfix(decoder.handle) == 0, "reset after replacement");
             decoder.Decode(original, 30);
             Require(sceVideodec2Flush_nid_postfix(decoder.handle, &decoder.frame, &decoder.output) == 0 && decoder.output.isValid, "decode after replacement reset");
-            CheckProjectionWrites(decoder);
+            Require(decoder.Query().attachedData == 3030, "the original parameter sets did not restore the picture info");
         }
     }
     Decoder recreated(2);
@@ -769,6 +768,33 @@ void PictureTimingAssociation() {
     Videodec2Hevc::State state;
     const auto metadata = Videodec2Hevc::Parse_nid_no_patch(state, HevcMetadataFixture::Interlaced);
     Require(metadata.unsupported.empty() && metadata.info.pictureTimingPresent == 1 && metadata.info.picStruct == 1, "picture-timing prefix before picture");
+}
+
+void ReplacementWithinSequence() {
+    const auto& rich = HevcMetadataFixture::Rich;
+    constexpr std::array<std::uint8_t, 6> trail{0, 0, 1, 0x02, 1, 0xc0};
+    constexpr std::size_t vpsBegin = 7;
+    constexpr std::size_t vpsEnd = 34;
+    constexpr std::size_t vpsLevel = 30;
+    Require(rich[vpsBegin + 4] == 0x40 && rich[vpsLevel] == 30 && rich[vpsEnd + 4] == 0x42, "rich fixture VPS position");
+    std::vector<std::uint8_t> otherVps(rich.begin() + vpsBegin, rich.begin() + vpsEnd);
+    otherVps[vpsLevel - vpsBegin] = 60;
+    auto otherSequence = rich;
+    otherSequence[vpsLevel] = 60;
+
+    Videodec2Hevc::State state;
+    Require(Videodec2Hevc::Parse_nid_no_patch(state, rich).unsupported.empty(), "first picture of the sequence");
+    std::vector<std::uint8_t> otherPps{0, 0, 1, 0x44, 1, 0xe1, 0x73, 0xc0, 0x89};
+    otherPps.insert(otherPps.end(), trail.begin(), trail.end());
+    const auto replacedPps = Videodec2Hevc::Parse_nid_no_patch(state, otherPps);
+    Require(replacedPps.unsupported.empty() && replacedPps.info.ppsPresent == 1 && !replacedPps.info.idr, "a PPS replaced between two pictures lost the picture info");
+    Require(Videodec2Hevc::Parse_nid_no_patch(state, trail).unsupported.empty(), "picture after a replaced PPS");
+
+    Videodec2Hevc::Parse_nid_no_patch(state, otherVps);
+    Require(!Videodec2Hevc::Parse_nid_no_patch(state, trail).unsupported.empty(), "VPS change inside a sequence");
+    Require(Videodec2Hevc::Parse_nid_no_patch(state, rich).unsupported.empty(), "IDR after a VPS change starts a new sequence");
+    Require(Videodec2Hevc::Parse_nid_no_patch(state, otherSequence).unsupported.empty(), "a VPS replaced at an IDR lost the picture info");
+    Require(Videodec2Hevc::Parse_nid_no_patch(state, trail).unsupported.empty(), "picture after a VPS replaced at an IDR");
 }
 
 void MalformedParameterHistory() {
@@ -1012,12 +1038,12 @@ void InvalidNalOrder() {
         Require(baseline.unsupported.empty() && state.vps[0] && state.sps[0] && state.pps[0], "baseline rich picture");
         const auto vpsBefore = state.vps[0]->bytes;
         const auto spsBefore = state.sps[0]->bytes;
-        const auto ppsBefore = state.pps[0]->bytes;
+        const auto ppsBefore = state.pps[0]->sps;
         const auto rejected = Videodec2Hevc::Parse_nid_no_patch(state, invalidUnit);
         Require(!rejected.unsupported.empty(), message);
-        Require(state.vps[0] && state.vps[0]->bytes == vpsBefore && state.vps[0]->unsupported.empty(), "rejected access unit corrupted VPS state");
+        Require(state.vps[0] && state.vps[0]->bytes == vpsBefore, "rejected access unit corrupted VPS state");
         Require(state.sps[0] && state.sps[0]->bytes == spsBefore && state.sps[0]->unsupported.empty(), "rejected access unit corrupted SPS state");
-        Require(state.pps[0] && state.pps[0]->bytes == ppsBefore && state.pps[0]->unsupported.empty(), "rejected access unit corrupted PPS state");
+        Require(state.pps[0] && state.pps[0]->sps == ppsBefore, "rejected access unit corrupted PPS state");
         Require(!state.afterEnd && state.hadPicture && state.unsupported.empty(), "rejected access unit corrupted sequence state");
         const auto followUp = Videodec2Hevc::Parse_nid_no_patch(state, trailSlice);
         Require(followUp.unsupported.empty() && !followUp.info.irap && followUp.info.width == 64 && followUp.info.height == 48, "valid non-IRAP picture failed after rejected out-of-order access unit");
@@ -1150,6 +1176,7 @@ int main(int argc, char** argv) {
     UnsupportedPicture();
     ParameterReplacements();
     SequenceParameterReplacement();
+    ReplacementWithinSequence();
     ExtendedMetadata();
     CabacPadding();
     PictureTimingAssociation();

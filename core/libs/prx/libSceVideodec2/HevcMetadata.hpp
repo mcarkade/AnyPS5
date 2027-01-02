@@ -27,7 +27,6 @@ struct Vps {
     std::uint32_t numUnitsInTick = 0;
     std::uint32_t timeScale = 0;
     std::vector<std::uint8_t> bytes;
-    std::string unsupported;
 };
 
 struct Sps {
@@ -39,8 +38,6 @@ struct Sps {
 
 struct Pps {
     unsigned sps = 0;
-    std::vector<std::uint8_t> bytes;
-    std::string unsupported;
 };
 
 struct State {
@@ -50,6 +47,7 @@ struct State {
     std::string unsupported;
     std::optional<std::uint8_t> preferredTransfer;
     std::string transferUnsupported;
+    std::optional<unsigned> activeVps;
     std::optional<unsigned> activeSps;
     bool hadPicture = false;
     bool afterEnd = false;
