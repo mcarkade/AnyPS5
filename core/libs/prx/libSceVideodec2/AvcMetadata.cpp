@@ -316,6 +316,7 @@ Metadata Parse_nid_no_patch(State& state, std::span<const std::uint8_t> annexB) 
         const unsigned type = end > start ? annexB[start] & 0x1f : 0;
         try {
             if (end == start || (annexB[start] & 0x80) != 0) throw std::runtime_error("invalid H.264 NAL header");
+            if (type == 0 || (type >= 13 && type != 21)) continue;
             if (sliced && type >= 6 && type <= 9 && metadata.unsupported.empty()) metadata.unsupported = "H.264 SEI, parameter set or delimiter after the slices of an access unit is unsupported";
             const bool slice = type == 1 || type == 5;
             sliced = sliced || slice;

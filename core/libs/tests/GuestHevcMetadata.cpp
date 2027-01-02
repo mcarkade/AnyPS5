@@ -1136,6 +1136,35 @@ void IgnoredSei() {
     Require(decoder.Query().ptsData == 1090, "picture info with ignored SEI");
 }
 
+void IgnoredNalUnits() {
+    const std::array<std::uint8_t, 3> startCode{0, 0, 1};
+    const auto insertUnit = [&](std::vector<std::uint8_t>& bytes, unsigned type, bool afterSlice) {
+        const auto slice = std::find_end(bytes.begin(), bytes.end(), startCode.begin(), startCode.end());
+        Require(slice != bytes.end(), "slice start code");
+        const std::array<std::uint8_t, 8> unit{0, 0, 1, static_cast<std::uint8_t>(type << 1), 1, 0x19, 0x08, 0x80};
+        bytes.insert(afterSlice ? bytes.end() : slice, unit.begin(), unit.end());
+    };
+    Videodec2Hevc::State plainState;
+    const auto plain = Videodec2Hevc::Parse_nid_no_patch(plainState, HevcMetadataFixture::Rich);
+    Require(plain.unsupported.empty(), "rich fixture baseline");
+    for (unsigned type = 41; type <= 63; ++type) {
+        for (const bool afterSlice : {false, true}) {
+            std::vector<std::uint8_t> bytes(HevcMetadataFixture::Rich.begin(), HevcMetadataFixture::Rich.end());
+            insertUnit(bytes, type, afterSlice);
+            Videodec2Hevc::State state;
+            const auto metadata = Videodec2Hevc::Parse_nid_no_patch(state, bytes);
+            Require(metadata.unsupported.empty() && std::memcmp(&metadata.info, &plain.info, sizeof(plain.info)) == 0, "a reserved or unspecified non-VCL NAL unit changed the picture info");
+        }
+    }
+    Decoder decoder(1);
+    auto units = HevcFixture::hevcUnits(HevcFixture::HevcStream.data(), HevcFixture::HevcStream.size());
+    insertUnit(units[0], 63, true);
+    insertUnit(units[0], 62, true);
+    decoder.Decode(units[0], 90);
+    Require(sceVideodec2Flush_nid_postfix(decoder.handle, &decoder.frame, &decoder.output) == 0 && decoder.output.isValid, "decode with unspecified NAL units");
+    Require(decoder.Query().ptsData == 1090, "picture info with unspecified NAL units");
+}
+
 int main(int argc, char** argv) {
     ArgumentErrors();
     ArgumentSizes();
@@ -1158,4 +1187,5 @@ int main(int argc, char** argv) {
     InvalidSeiAndSliceSyntax();
     InvalidNalOrder();
     IgnoredSei();
+    IgnoredNalUnits();
 }

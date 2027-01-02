@@ -480,6 +480,7 @@ Metadata Parse_nid_no_patch(State& state, std::span<const std::uint8_t> annexB) 
         try {
             if (end - start < 2) throw std::runtime_error("truncated HEVC NAL header");
             type = (annexB[start] >> 1) & 63;
+            if (type >= 41) continue;
             if ((annexB[start] & 0x81) != 0 || (annexB[start + 1] & 0xf8) != 0)
                 throw std::runtime_error("multilayer HEVC picture metadata is unsupported");
             if ((annexB[start + 1] & 7) == 0) throw std::runtime_error("invalid HEVC temporal identifier");

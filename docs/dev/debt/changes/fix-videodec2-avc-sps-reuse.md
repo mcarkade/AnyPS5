@@ -2,7 +2,7 @@
 
 ## change [Unsupported AVC metadata]
 
-- [Unsupported AVC metadata](../../../core/libs/prx/libSceVideodec2/AvcMetadata.cpp) (libSceVideodec2): other output sizes, two-picture queries and field pictures (one record per field in SharpProspero) throw after clearing validity. Queries also throw for missing parameter sets, multiple primary pictures, mixed IDR and non-IDR slices, multiple delimiters or timing messages, metadata NALs after slices, unknown NAL types, missing or reserved picture timing, unknown inferred DPB size, a buffering size above 16, unequal NAL/VCL HRD delay lengths, and malformed syntax. Malformed parameter sets keep metadata unavailable until decoder recreation, as FFmpeg keeps parameter sets across Reset. Decoding is unaffected.
+- [Unsupported AVC metadata](../../../core/libs/prx/libSceVideodec2/AvcMetadata.cpp) (libSceVideodec2): other output sizes, two-picture queries and field pictures (one record per field in SharpProspero) throw after clearing validity. Queries also throw for missing parameter sets, multiple primary pictures, mixed IDR and non-IDR slices, multiple delimiters or timing messages, metadata NALs after slices, NAL unit types 2 to 4 and 21, missing or reserved picture timing, unknown inferred DPB size, a buffering size above 16, unequal NAL/VCL HRD delay lengths, and malformed syntax. Malformed parameter sets keep metadata unavailable until decoder recreation, as FFmpeg keeps parameter sets across Reset. Decoding is unaffected.
 
 ## add Functional
 

@@ -908,6 +908,23 @@ void testAvcPictureMetadata() {
         }) == PictureHashes.size(), "AVC pictures with VUI, HRD and SEI metadata are missing");
     }
 
+    auto ignored = accessUnits(false);
+    for (auto& unit : ignored) {
+        check(unit[4] == 0x09, "an access unit does not open with its delimiter");
+        for (const std::uint8_t type : {0, 13, 14, 15, 16, 22, 24, 31}) {
+            const std::array<std::uint8_t, 8> extra{0, 0, 1, static_cast<std::uint8_t>(0x60 | type), 0x40, 0x12, 0x34, 0x80};
+            unit.insert(unit.begin() + 6, extra.begin(), extra.end());
+        }
+        for (const std::uint8_t type : {19, 20, 23, 30}) unit.insert(unit.end(), {0, 0, 1, static_cast<std::uint8_t>(0x60 | type), 0x40, 0x12, 0x34, 0x80});
+    }
+    check(decodeAll(100, ignored, [&](const OutputInfo& output, std::size_t picture) {
+        check(hash(output) == PictureHashes[picture] && avcFields(queryAvc(output)) == avcFields(streamRecord(DisplayOrderUnits[picture])), "AVC picture " + std::to_string(picture) + " with ignored NAL units differs");
+    }) == PictureHashes.size(), "ignored NAL units cost AVC pictures");
+
+    auto depthView = accessUnits(false);
+    for (auto& unit : depthView) unit.insert(unit.end(), {0, 0, 1, 0x75, 0x40, 0x12, 0x34, 0x80});
+    check(decodeAll(100, depthView, [&](const OutputInfo& output, std::size_t) { checkUnprojected(output, sizeof(AvcPictureInfo)); }) == PictureHashes.size(), "a depth view NAL unit cost AVC pictures");
+
     auto reserved = accessUnits(false);
     check(reserved[0][SpsOffset + 9] == 1, "the fixture SPS does not carry aspect_ratio_idc 1 in its tenth byte");
     reserved[0][SpsOffset + 9] = 100;
