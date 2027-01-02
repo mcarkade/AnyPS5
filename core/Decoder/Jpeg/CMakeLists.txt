@@ -16,20 +16,21 @@ function(add_jpeg_decoder target runtimeTarget)
                 ENVIRONMENT "CMAKE_GENERATOR=${CMAKE_GENERATOR}")
         endif()
         set(jpeg_turbo_prefix "${CMAKE_BINARY_DIR}/libjpeg-turbo")
+        set(jpeg_turbo_output "${CMAKE_BINARY_DIR}/libjpeg-turbo-build/archive")
         if(WIN32)
             if(MSVC)
-                set(jpeg_turbo_library "${jpeg_turbo_prefix}/lib/turbojpeg-static.lib")
+                set(jpeg_turbo_library "${jpeg_turbo_output}/turbojpeg-static.lib")
             else()
-                set(jpeg_turbo_library "${jpeg_turbo_prefix}/lib/libturbojpeg.a")
+                set(jpeg_turbo_library "${jpeg_turbo_output}/libturbojpeg.a")
             endif()
         else()
-            set(jpeg_turbo_library "${jpeg_turbo_prefix}/lib/libturbojpeg.a")
+            set(jpeg_turbo_library "${jpeg_turbo_output}/libturbojpeg.a")
         endif()
         file(MAKE_DIRECTORY "${jpeg_turbo_prefix}/include")
         set(jpeg_turbo_platform_args)
         foreach(config IN LISTS CMAKE_CONFIGURATION_TYPES)
             string(TOUPPER "${config}" config_upper)
-            list(APPEND jpeg_turbo_platform_args "-DCMAKE_ARCHIVE_OUTPUT_DIRECTORY_${config_upper}=${jpeg_turbo_prefix}/lib")
+            list(APPEND jpeg_turbo_platform_args "-DCMAKE_ARCHIVE_OUTPUT_DIRECTORY_${config_upper}=${jpeg_turbo_output}")
         endforeach()
         if(CMAKE_TOOLCHAIN_FILE)
             list(APPEND jpeg_turbo_platform_args "-DCMAKE_TOOLCHAIN_FILE=${CMAKE_TOOLCHAIN_FILE}")
@@ -56,7 +57,7 @@ function(add_jpeg_decoder target runtimeTarget)
                 -DWITH_TOOLS=OFF
                 -DWITH_TESTS=OFF
                 -DCMAKE_INSTALL_LIBDIR=lib
-                -DCMAKE_ARCHIVE_OUTPUT_DIRECTORY=${jpeg_turbo_prefix}/lib
+                -DCMAKE_ARCHIVE_OUTPUT_DIRECTORY=${jpeg_turbo_output}
                 -DCMAKE_C_VISIBILITY_PRESET=hidden
                 -DCMAKE_VISIBILITY_INLINES_HIDDEN=ON
                 -DCMAKE_POSITION_INDEPENDENT_CODE=ON

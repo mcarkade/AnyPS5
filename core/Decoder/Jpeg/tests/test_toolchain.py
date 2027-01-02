@@ -82,6 +82,12 @@ file(GENERATE OUTPUT "consumer-$<CONFIG>.txt" CONTENT "$<TARGET_FILE:consumer>")
                 (jpeg / "probe.c").write_text("int jpeg_toolchain_probe(void) { return 456; }\n")
                 self.run_command(build)
                 self.assertEqual(self.run_command([consumer]), "456")
+                linked = pathlib.Path(consumer).stat().st_mtime_ns
+                for installed in (root / "build/libjpeg-turbo/lib").glob("*turbojpeg*"):
+                    installed.touch()
+                self.run_command(build)
+                self.assertEqual(pathlib.Path(consumer).stat().st_mtime_ns, linked,
+                                 "rewriting the installed archive, as ranlib does on macOS, relinked the consumer")
             archives = list((root / "build/libjpeg-turbo/lib").glob("*turbojpeg*"))
             self.assertTrue(archives)
             self.assertTrue(all(path.stat().st_size > 0 for path in archives))
