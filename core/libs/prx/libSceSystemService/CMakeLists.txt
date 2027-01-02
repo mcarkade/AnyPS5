@@ -85,6 +85,7 @@ if(BUILD_TESTING)
         PASS_REGULAR_EXPRESSION "Guest quick_exit handlers completed")
     set_tests_properties(guest_system_relaunch PROPERTIES
         PASS_REGULAR_EXPRESSION "Guest relaunch completed" TIMEOUT 30)
+    set_tests_properties(guest_system_exit_parameters guest_system_relaunch PROPERTIES ENVIRONMENT_MODIFICATION "APS5_EBOOT=unset:")
     set_tests_properties(guest_nested_exit PROPERTIES
         PASS_REGULAR_EXPRESSION "Guest nested exit completed" TIMEOUT 30)
     set_tests_properties(guest_exit_finalizers_before_shutdown PROPERTIES
@@ -94,7 +95,8 @@ if(BUILD_TESTING)
         target_include_directories(guest_system_load_exec_standard_error_tests PRIVATE ${LIBS_INCLUDE_DIR})
         target_link_libraries(guest_system_load_exec_standard_error_tests PRIVATE libSceSystemService libkernel libc)
         add_test(NAME guest_system_load_exec_standard_error COMMAND guest_system_load_exec_standard_error_tests)
-        set_tests_properties(guest_system_load_exec_standard_error PROPERTIES TIMEOUT 20)
+        set_tests_properties(guest_system_load_exec_standard_error PROPERTIES TIMEOUT 20
+            ENVIRONMENT_MODIFICATION "APS5_EBOOT=unset:;APS5_LOAD_EXEC_STANDARD_ERROR=unset:")
         add_test_executable(guest_system_load_exec_secondary_tests ${LIBS_INCLUDE_DIR}/tests/GuestSystemServiceLoadExecSecondary.cpp)
         target_include_directories(guest_system_load_exec_secondary_tests PRIVATE ${LIBS_INCLUDE_DIR})
         target_link_libraries(guest_system_load_exec_secondary_tests PRIVATE libSceSystemService libkernel libc)
@@ -102,7 +104,7 @@ if(BUILD_TESTING)
         set_tests_properties(guest_system_load_exec_secondary PROPERTIES TIMEOUT 20)
     endif()
     if(WIN32)
-        set_tests_properties(guest_system_exit guest_lnc_util_load_exec_exit guest_requested_exit guest_system_exit_parameters guest_immediate_exit guest_immediate_exit_drain guest_return_from_main guest_quick_exit guest_system_relaunch guest_nested_exit guest_exit_finalizers_before_shutdown PROPERTIES ENVIRONMENT_MODIFICATION
+        set_property(TEST guest_system_exit guest_lnc_util_load_exec_exit guest_requested_exit guest_system_exit_parameters guest_immediate_exit guest_immediate_exit_drain guest_return_from_main guest_quick_exit guest_system_relaunch guest_nested_exit guest_exit_finalizers_before_shutdown APPEND PROPERTY ENVIRONMENT_MODIFICATION
             "PATH=path_list_prepend:$<TARGET_FILE_DIR:libc>")
     endif()
     add_test_executable(guest_system_service_tests ${LIBS_INCLUDE_DIR}/tests/GuestSystemService.cpp)
