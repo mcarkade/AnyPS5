@@ -923,7 +923,12 @@ void testAvcPictureMetadata() {
 
     auto depthView = accessUnits(false);
     for (auto& unit : depthView) unit.insert(unit.end(), {0, 0, 1, 0x75, 0x40, 0x12, 0x34, 0x80});
-    check(decodeAll(100, depthView, [&](const OutputInfo& output, std::size_t) { checkUnprojected(output, sizeof(AvcPictureInfo)); }) == PictureHashes.size(), "a depth view NAL unit cost AVC pictures");
+    check(decodeAll(100, depthView, [&](const OutputInfo& output, std::size_t) {
+        AvcPictureInfo typed{sizeof(AvcPictureInfo)}, generic{sizeof(AvcPictureInfo)};
+        checkThrows([&] { sceVideodec2GetAvcPictureInfo_nid_postfix(&output, &typed, nullptr); });
+        checkThrows([&] { sceVideodec2GetPictureInfo_nid_postfix(&output, &generic, nullptr); });
+        checkUnprojected(output, sizeof(AvcPictureInfo));
+    }) == PictureHashes.size(), "a depth view NAL unit cost AVC pictures");
 
     auto reserved = accessUnits(false);
     check(reserved[0][SpsOffset + 9] == 1, "the fixture SPS does not carry aspect_ratio_idc 1 in its tenth byte");
