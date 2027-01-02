@@ -55,7 +55,7 @@ The report is written by default. Turn it off with the launch flag `--aps5-repor
 - Linux uses `$XDG_DATA_HOME/AnyPS5` when `XDG_DATA_HOME` is an absolute path, otherwise `$HOME/.local/share/AnyPS5`.
 - macOS uses `~/Library/Application Support/AnyPS5`.
 
-On a clean exit, the success message shows only the report filename. The fallback folder name is the report's `run.id`, a random string of 32 lowercase hex characters.
+On a clean exit, the success message shows the full path of the report file; the failure message shows only the filename. The fallback folder name is the report's `run.id`, a random string of 32 lowercase hex characters.
 
 The report is written once, when the run ends through the guest's `exit` or `_exit`, and on Linux and macOS also when the entry returns or the host calls `std::exit`. On Windows only `exit` and `_exit` write a report: a return from the entry writes none, because exit handlers of a DLL run inside the loader lock. The Windows and macOS code and the junction test have not been run. A run that stops on an exception nothing catches (`std::terminate`), such as a call to a function that is not implemented, writes the report with exit `abort` before the terminate handler runs, or after it when the app installed its own handler. A run that is killed or crashes writes no report.
 
