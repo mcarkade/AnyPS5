@@ -1976,6 +1976,18 @@ static void CheckOverlayReads() {
     REQUIRE(Resolve(0, "/relative/" + file) == file);
     checkRead("/relative/" + file, "base");
     REQUIRE(sceFiosOverlayRemove(relativeSource) == SCE_FIOS_OK);
+
+    for (auto shutdown : {sceFiosTerminate, sceFiosShutdownAndCancelOps}) {
+        const auto id = AddOverlay(0, 1, base, low);
+        check(low, "low");
+        shutdown();
+        REQUIRE(sceFiosInitialize(nullptr) == SCE_FIOS_OK);
+        checkRead(file, "base");
+        REQUIRE(Resolve(0, file) == file);
+        std::uint64_t count = 1;
+        REQUIRE(sceFiosOverlayGetList(nullptr, 0, &count) == SCE_FIOS_OK && count == 0);
+        REQUIRE(sceFiosOverlayRemove(id) == SCE_FIOS_ERROR_BAD_OVERLAY);
+    }
     std::filesystem::remove_all(root);
 }
 

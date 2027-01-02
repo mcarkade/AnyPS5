@@ -269,6 +269,12 @@ SceFiosOp StartArchiveUnmount(const SceFiosOpAttr* attr, SceFiosFH archive, Fios
 }
 
 namespace Fios {
+void ClearOverlays() {
+    const std::lock_guard lock(g_overlaysMutex);
+    g_overlays.clear();
+    g_overlaySnapshot.reset();
+}
+
 std::string ResolveOverlay(const std::string& path, std::int32_t flag) {
     auto target = OverlayTarget(path, flag);
     if (!target) return path;

@@ -971,6 +971,7 @@ void Terminate() {
         try {
             ArchiveUnmountAll();
             CloseAllFiles();
+            ClearOverlays();
         } catch (...) {
             const std::lock_guard lock(Global().mutex);
             State& state = Global();
