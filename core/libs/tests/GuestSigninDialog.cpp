@@ -1,3 +1,4 @@
+#include "prx/libSceIme/include/PsnDialogNotice.hpp"
 #include "prx/libSceSigninDialog/include/Api.hpp"
 #include "prx/libSceUserService/UserService.hpp"
 #include "prx/libc/include/general/VabiMacros.hpp"
@@ -97,11 +98,19 @@ int main() {
     Require(sceUserServiceInitialize(nullptr) == 0);
     RequireInvalidParamsRejected(kStatusInitialized);
 
+    ModalDialogSetPresenter_nid_postfix(true);
+    PsnDialogNoticeSetMode_nid_postfix(PsnDialogNoticeMode::Silent);
     Require(sceSigninDialogOpen(&param) == 0);
     Require(sceSigninDialogGetStatus() == kStatusFinished);
+    Require(!ModalDialogCapturesInput_nid_postfix());
+    PsnDialogNoticeSetMode_nid_postfix(PsnDialogNoticeMode::Show);
     RequireInvalidParamsRejected(kStatusFinished);
+    Require(!ModalDialogCapturesInput_nid_postfix());
     Require(sceSigninDialogUpdateStatus() == kStatusFinished);
     Require(sceSigninDialogOpen(&param) == 0);
+    ModalDialogView view;
+    Require(ModalDialogReadView_nid_postfix(view));
+    Require(view.message == PsnDialogNoticeRequest(PsnDialogNoticeKind::PsnFeature).message);
     Require(sceSigninDialogGetStatus() == kStatusFinished);
     Require(sceSigninDialogUpdateStatus() == kStatusFinished);
     Require(sceSigninDialogOpen(nullptr) == kErrParamInvalid);
@@ -122,6 +131,8 @@ int main() {
     Require(result[5] == 0x5a);
     Require(result[6] == 0x5a);
     Require(result[7] == 0x5a);
+    ModalDialogReset_nid_postfix(ModalDialogOwnerPsnNotice);
+    ModalDialogSetPresenter_nid_postfix(false);
 
     Require(sceSigninDialogClose() == 0);
     Require(sceSigninDialogTerminate() == 0);

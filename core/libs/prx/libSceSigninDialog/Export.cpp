@@ -9,6 +9,7 @@
 #include "SceTypes.hpp"
 #include "prx/libc/include/General.hpp"
 #include "prx/libSceCommonDialog/CommonDialog.hpp"
+#include "prx/libSceIme/include/PsnDialogNotice.hpp"
 #include "prx/libSceUserService/UserService.hpp"
 
 namespace {
@@ -89,6 +90,7 @@ int APS5_VABI sceSigninDialogOpen(const void* param) {
   if (status == COMMON_DIALOG_STATUS_NONE) return SIGNIN_DIALOG_ERROR_NOT_INITIALIZED;
   if (status == COMMON_DIALOG_STATUS_RUNNING) return SIGNIN_DIALOG_ERROR_INVALID_STATE;
  }
+ PsnDialogNoticeOffer_nid_postfix(PsnDialogNoticeKind::PsnFeature);
  return 0;
 }
 

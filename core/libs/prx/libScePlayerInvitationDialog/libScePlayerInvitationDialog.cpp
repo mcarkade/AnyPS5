@@ -2,6 +2,7 @@
 #include "prx/libSceCommonDialog/include/DialogUse.hpp"
 #include "prx/libSceCommonDialog/CommonDialog.hpp"
 #include "prx/libkernel/include/Api.hpp"
+#include "prx/libSceIme/include/PsnDialogNotice.hpp"
 #include "prx/libSceUserService/UserService.hpp"
 
 #include <algorithm>
@@ -84,6 +85,7 @@ std::int32_t APS5_VABI scePlayerInvitationDialogOpen(const ScePlayerInvitationDi
     if (invalid != 0) return invalid;
     if (g_dialog_status == PlayerInvitationDialogStatus::None) return COMMON_DIALOG_ERROR_NOT_INITIALIZED;
     g_dialog_status = PlayerInvitationDialogStatus::Running;
+    PsnDialogNoticeOffer_nid_postfix(PsnDialogNoticeKind::PsnFeature);
     return 0;
 }
 

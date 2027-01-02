@@ -1,6 +1,7 @@
 #include "prx/libScePlayerInvitationDialog/libScePlayerInvitationDialog.h"
 #include "prx/libSceCommonDialog/include/Api.hpp"
 #include "prx/libSceCommonDialog/include/DialogUse.hpp"
+#include "prx/libSceIme/include/PsnDialogNotice.hpp"
 #include "prx/libSceUserService/UserService.hpp"
 
 #include <cerrno>
@@ -89,6 +90,8 @@ int main() {
     constexpr std::int32_t userCanceled = 1;
     const ScePlayerInvitationDialogSendParam send{"session", {}};
     ScePlayerInvitationDialogParam param{};
+    param.base.size = sizeof(param.base);
+    param.base.magic = static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(&param)) - 1060003575u;
     param.size = sizeof(param);
     param.userId = loggedInUser_nid_no_patch();
     param.mode = 1;
@@ -124,7 +127,10 @@ int main() {
     expect_nid_no_patch(scePlayerInvitationDialogOpen(reinterpret_cast<const ScePlayerInvitationDialogParam*>(0x10)), argNull);
     expect_nid_no_patch(errno, 71);
     expect_nid_no_patch(scePlayerInvitationDialogGetStatus(), static_cast<std::int32_t>(Initialized));
+    ModalDialogSetPresenter_nid_postfix(true);
+    PsnDialogNoticeSetMode_nid_postfix(PsnDialogNoticeMode::Silent);
     expect_nid_no_patch(scePlayerInvitationDialogOpen(&param), 0);
+    expect_nid_no_patch(ModalDialogCapturesInput_nid_postfix(), false);
     expect_nid_no_patch(scePlayerInvitationDialogGetStatus(), static_cast<std::int32_t>(Running));
     expect_nid_no_patch(scePlayerInvitationDialogGetResult(&result), notFinished);
     expect_nid_no_patch(scePlayerInvitationDialogUpdateStatus(), static_cast<std::int32_t>(Finished));
@@ -148,12 +154,21 @@ int main() {
     expect_nid_no_patch(scePlayerInvitationDialogGetStatus(), static_cast<std::int32_t>(None));
     expect_nid_no_patch(scePlayerInvitationDialogGetResult(&result), notInitialized);
 
+    PsnDialogNoticeSetMode_nid_postfix(PsnDialogNoticeMode::Show);
     expect_nid_no_patch(scePlayerInvitationDialogOpen(&param), notInitialized);
+    expect_nid_no_patch(ModalDialogCapturesInput_nid_postfix(), false);
     expect_nid_no_patch(scePlayerInvitationDialogInitialize(), 0);
     expect_nid_no_patch(sceCommonDialogIsUsed(), 1);
     expect_nid_no_patch(scePlayerInvitationDialogOpen(&param), 0);
     expect_nid_no_patch(scePlayerInvitationDialogGetStatus(), static_cast<std::int32_t>(Running));
+    ModalDialogView view;
+    expect_nid_no_patch(ModalDialogReadView_nid_postfix(view), true);
+    expect_nid_no_patch(view.message == PsnDialogNoticeRequest(PsnDialogNoticeKind::PsnFeature).message, true);
     expect_nid_no_patch(scePlayerInvitationDialogUpdateStatus(), static_cast<std::int32_t>(Finished));
+    expect_nid_no_patch(scePlayerInvitationDialogGetResult(&result), 0);
+    expect_nid_no_patch(result.result, userCanceled);
+    ModalDialogReset_nid_postfix(ModalDialogOwnerPsnNotice);
+    ModalDialogSetPresenter_nid_postfix(false);
     expect_nid_no_patch(scePlayerInvitationDialogTerminate(), 0);
     expect_nid_no_patch(sceCommonDialogIsUsed(), 0);
 }
