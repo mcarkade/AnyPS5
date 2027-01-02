@@ -171,7 +171,7 @@ void RequireIberianRows() {
         {"pt-GQ", PortuguesePortugal}, {"pt-LU", PortuguesePortugal},
     };
     RequireLanguages(entries);
-    constexpr const char* latinAmerica[] = {"MX", "AR", "BO", "BR", "BZ", "CL", "CO", "CR", "CU", "DO", "EC", "GT", "HN", "NI", "PA", "PE", "PR", "PY", "SV", "US", "UY", "VE", "419"};
+    constexpr const char* latinAmerica[] = {"MX", "AR", "BO", "BR", "BZ", "CL", "CO", "CR", "CU", "DO", "EC", "GT", "HN", "JP", "NI", "PA", "PE", "PR", "PY", "SV", "US", "UY", "VE", "419"};
     for (const char* region : latinAmerica) Require(LanguageOf(std::string("es-") + region) == SpanishLatinAmerica, region);
 }
 
@@ -228,6 +228,7 @@ void RequireOtherRows() {
     using namespace SystemServiceLocale;
     constexpr LocaleLanguage entries[] = {
         {"ar", Arabic}, {"ar-AE", Arabic}, {"ar-SA", Arabic}, {"ar_EG.UTF-8", Arabic}, {"ar-MA", Arabic}, {"ar-001", Arabic},
+        {"arb", Arabic}, {"arb-SA", Arabic}, {"arb_EG.UTF-8", Arabic},
         {"th", Thai}, {"th-TH", Thai}, {"th_TH.UTF-8", Thai},
         {"vi", Vietnamese}, {"vi-VN", Vietnamese}, {"vi_VN.utf8", Vietnamese},
         {"id", Indonesian}, {"id-ID", Indonesian}, {"id_ID.UTF-8", Indonesian}, {"in", Indonesian}, {"in_ID", Indonesian},
@@ -297,6 +298,7 @@ void RequireHostResolution() {
     Require(Resolve({"pt_BR"}, notices) == PortugueseBrazil && notices.empty(), "pt_BR");
     Require(Resolve({"lt", "uk", "fr"}, notices) == Ukrainian && notices.empty(), "first recognised entry wins");
     Require(Resolve({"es", "fr", "de_DE.UTF-8"}, notices) == Spanish && notices.empty(), "LANGUAGE order");
+    Require(Resolve({"arb", "fr"}, notices) == Arabic && notices.empty(), "Standard Arabic before French");
     Require(Resolve({"pt_CH.UTF-8", "pt-BR"}, notices) == PortuguesePortugal && notices.empty(), "Swiss Portuguese before Brazilian Portuguese");
     Require(Resolve({"en-GB", "fr"}, notices) == EnglishUk && notices.empty(), "first entry before later ones");
     Require(Resolve({"zh-Hant-TW"}, notices) == ChineseTraditional && notices.empty(), "zh-Hant-TW");

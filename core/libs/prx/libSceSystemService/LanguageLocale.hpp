@@ -130,6 +130,7 @@ inline constexpr Row IberianRows[] = {
     {"es", "", "EC", SpanishLatinAmerica},
     {"es", "", "GT", SpanishLatinAmerica},
     {"es", "", "HN", SpanishLatinAmerica},
+    {"es", "", "JP", SpanishLatinAmerica},
     {"es", "", "NI", SpanishLatinAmerica},
     {"es", "", "PA", SpanishLatinAmerica},
     {"es", "", "PE", SpanishLatinAmerica},
@@ -191,6 +192,7 @@ inline constexpr Row SlavicNordicRows[] = {
 
 inline constexpr Row OtherRows[] = {
     {"ar", "", "", Arabic},
+    {"arb", "", "", Arabic},
     {"th", "", "", Thai},
     {"vi", "", "", Vietnamese},
     {"id", "", "", Indonesian},
