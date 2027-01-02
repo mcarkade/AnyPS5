@@ -713,7 +713,7 @@ export const messages = {
         "captureCancelled": "Acquisizione annullata.",
         "captureBlur": "Acquisizione annullata perché la finestra ha perso il focus.",
         "captured": "{value} acquisito per {action}.",
-        "resetDone": "Configurazione ripristinata.",
+        "resetDone": "Configurazione reimpostata.",
         "noDefault": "nessun input da tastiera o mouse",
         "bindingLabel": "Assegnazione {number} di {action}",
         "typeLabel": "Tipo di input: {binding}",
@@ -782,7 +782,7 @@ export const messages = {
         "invalidUtf8": "Il file deve contenere testo UTF-8 valido.",
         "downloaded": "Download della configurazione richiesto.",
         "copied": "Configurazione copiata.",
-        "clipboardFailed": "Appunti non disponibili. Copia manualmente l’anteprima selezionata.",
+        "clipboardFailed": "Appunti non disponibili. Copia l’anteprima selezionata con Ctrl+C.",
         "searchOptions": "Cerca opzioni",
         "noOptions": "Nessuna opzione trovata."
     },
@@ -971,7 +971,7 @@ export const messages = {
         "invalidUtf8": "Файл должен содержать корректный текст в кодировке UTF-8.",
         "downloaded": "Запрошено скачивание конфигурации.",
         "copied": "Конфигурация скопирована.",
-        "clipboardFailed": "Буфер обмена недоступен. Скопируйте выделенный предпросмотр вручную.",
+        "clipboardFailed": "Буфер обмена недоступен. Скопируйте выделенный предпросмотр с помощью Ctrl+C.",
         "searchOptions": "Поиск вариантов",
         "noOptions": "Совпадений нет."
     },
@@ -1255,7 +1255,7 @@ export const messages = {
         "invalidUtf8": "ファイルには有効な UTF-8 テキストが必要です。",
         "downloaded": "構成のダウンロードをリクエストしました。",
         "copied": "構成をコピーしました。",
-        "clipboardFailed": "クリップボードを使用できません。選択されているプレビューを手動でコピーしてください。",
+        "clipboardFailed": "クリップボードを使用できません。選択されているプレビューを Ctrl+C でコピーしてください。",
         "searchOptions": "選択肢を検索",
         "noOptions": "一致する選択肢がありません。"
     },
@@ -1349,7 +1349,7 @@ export const messages = {
         "invalidUtf8": "파일은 올바른 UTF-8 텍스트여야 합니다.",
         "downloaded": "구성 다운로드를 요청했습니다.",
         "copied": "구성을 복사했습니다.",
-        "clipboardFailed": "클립보드를 사용할 수 없습니다. 선택된 미리보기를 직접 복사하세요.",
+        "clipboardFailed": "클립보드를 사용할 수 없습니다. 선택된 미리보기를 Ctrl+C로 복사하세요.",
         "searchOptions": "옵션 검색",
         "noOptions": "일치하는 옵션이 없습니다."
     },
@@ -1443,7 +1443,7 @@ export const messages = {
         "invalidUtf8": "फ़ाइल में मान्य UTF-8 टेक्स्ट होना चाहिए।",
         "downloaded": "कॉन्फ़िगरेशन डाउनलोड करने का अनुरोध किया गया।",
         "copied": "कॉन्फ़िगरेशन कॉपी किया गया।",
-        "clipboardFailed": "क्लिपबोर्ड उपलब्ध नहीं है। चुने हुए प्रीव्यू को खुद कॉपी करें।",
+        "clipboardFailed": "क्लिपबोर्ड उपलब्ध नहीं है। चुने हुए प्रीव्यू को Ctrl+C से कॉपी करें।",
         "searchOptions": "विकल्प खोजें",
         "noOptions": "कोई विकल्प नहीं मिला।"
     },
@@ -1537,7 +1537,7 @@ export const messages = {
         "invalidUtf8": "ফাইলে বৈধ UTF-8 টেক্সট থাকতে হবে।",
         "downloaded": "কনফিগারেশন ডাউনলোডের অনুরোধ করা হয়েছে।",
         "copied": "কনফিগারেশন কপি করা হয়েছে।",
-        "clipboardFailed": "ক্লিপবোর্ড উপলভ্য নয়। নির্বাচিত প্রিভিউ নিজে কপি করুন।",
+        "clipboardFailed": "ক্লিপবোর্ড উপলভ্য নয়। নির্বাচিত প্রিভিউ Ctrl+C দিয়ে কপি করুন।",
         "searchOptions": "বিকল্প খুঁজুন",
         "noOptions": "কোনো বিকল্প মেলেনি।"
     },
@@ -1631,7 +1631,7 @@ export const messages = {
         "invalidUtf8": "فائل میں درست UTF-8 متن ہونا چاہیے۔",
         "downloaded": "ترتیب ڈاؤن لوڈ کرنے کی درخواست کی گئی۔",
         "copied": "ترتیب کاپی ہو گئی۔",
-        "clipboardFailed": "کلپ بورڈ دستیاب نہیں ہے۔ منتخب پیش منظر خود کاپی کریں۔",
+        "clipboardFailed": "کلپ بورڈ دستیاب نہیں ہے۔ منتخب پیش منظر Ctrl+C سے کاپی کریں۔",
         "searchOptions": "اختیارات تلاش کریں",
         "noOptions": "کوئی اختیار نہیں ملا۔"
     },
@@ -1725,7 +1725,7 @@ export const messages = {
         "invalidUtf8": "فایل باید حاوی متن معتبر UTF-8 باشد.",
         "downloaded": "دانلود پیکربندی درخواست شد.",
         "copied": "پیکربندی کپی شد.",
-        "clipboardFailed": "کلیپ‌بورد در دسترس نیست. پیش‌نمایش انتخاب‌شده را دستی کپی کنید.",
+        "clipboardFailed": "کلیپ‌بورد در دسترس نیست. پیش‌نمایش انتخاب‌شده را با Ctrl+C کپی کنید.",
         "searchOptions": "جستجوی گزینه‌ها",
         "noOptions": "گزینه‌ای پیدا نشد."
     },
@@ -1819,7 +1819,7 @@ export const messages = {
         "invalidUtf8": "Berkas harus berisi teks UTF-8 yang valid.",
         "downloaded": "Unduhan konfigurasi diminta.",
         "copied": "Konfigurasi disalin.",
-        "clipboardFailed": "Papan klip tidak tersedia. Salin pratinjau yang dipilih secara manual.",
+        "clipboardFailed": "Papan klip tidak tersedia. Salin pratinjau yang dipilih dengan Ctrl+C.",
         "searchOptions": "Cari opsi",
         "noOptions": "Tidak ada opsi yang cocok."
     },
@@ -1913,7 +1913,7 @@ export const messages = {
         "invalidUtf8": "Tệp phải chứa văn bản UTF-8 hợp lệ.",
         "downloaded": "Đã yêu cầu tải cấu hình xuống.",
         "copied": "Đã sao chép cấu hình.",
-        "clipboardFailed": "Không dùng được bảng nhớ tạm. Hãy tự sao chép phần xem trước đang được chọn.",
+        "clipboardFailed": "Không dùng được bảng nhớ tạm. Hãy sao chép phần xem trước đang được chọn bằng Ctrl+C.",
         "searchOptions": "Tìm tùy chọn",
         "noOptions": "Không có tùy chọn phù hợp."
     },
@@ -2007,7 +2007,7 @@ export const messages = {
         "invalidUtf8": "ไฟล์ต้องเป็นข้อความ UTF-8 ที่ถูกต้อง",
         "downloaded": "ส่งคำขอดาวน์โหลดการกำหนดค่าแล้ว",
         "copied": "คัดลอกการกำหนดค่าแล้ว",
-        "clipboardFailed": "ใช้คลิปบอร์ดไม่ได้ โปรดคัดลอกตัวอย่างที่เลือกไว้ด้วยตนเอง",
+        "clipboardFailed": "ใช้คลิปบอร์ดไม่ได้ โปรดคัดลอกตัวอย่างที่เลือกไว้ด้วย Ctrl+C",
         "searchOptions": "ค้นหาตัวเลือก",
         "noOptions": "ไม่พบตัวเลือกที่ตรงกัน"
     },
@@ -2101,7 +2101,7 @@ export const messages = {
         "invalidUtf8": "Faili lazima liwe na maandishi halali ya UTF-8.",
         "downloaded": "Upakuaji wa usanidi umeombwa.",
         "copied": "Usanidi umenakiliwa.",
-        "clipboardFailed": "Ubao wa kunakili haupatikani. Nakili mwenyewe onyesho la kukagua lililochaguliwa.",
+        "clipboardFailed": "Ubao wa kunakili haupatikani. Nakili onyesho la kukagua lililochaguliwa kwa Ctrl+C.",
         "searchOptions": "Tafuta chaguo",
         "noOptions": "Hakuna chaguo linalolingana."
     },
@@ -2126,7 +2126,7 @@ export const messages = {
         "captureCancelled": "Vastleggen geannuleerd.",
         "captureBlur": "Vastleggen geannuleerd omdat het venster de focus verloor.",
         "captured": "{value} vastgelegd voor {action}.",
-        "resetDone": "Configuratie hersteld.",
+        "resetDone": "Configuratie gereset.",
         "noDefault": "geen toetsenbord- of muisinvoer",
         "bindingLabel": "Koppeling {number} van {action}",
         "typeLabel": "Invoertype van {binding}",
@@ -2142,7 +2142,7 @@ export const messages = {
         "intro": "Kies een actie en wijs toetsenbord- of muisinvoer toe.",
         "search": "Bediening zoeken",
         "import": "INI importeren",
-        "reset": "Herstellen",
+        "reset": "Resetten",
         "group0": "Actieknoppen",
         "group1": "Schouderknoppen",
         "group2": "Richtingsknoppen",
@@ -2195,7 +2195,7 @@ export const messages = {
         "invalidUtf8": "Het bestand moet geldige UTF-8-tekst bevatten.",
         "downloaded": "Download van de configuratie aangevraagd.",
         "copied": "Configuratie gekopieerd.",
-        "clipboardFailed": "Klembord niet beschikbaar. Kopieer het geselecteerde voorbeeld handmatig.",
+        "clipboardFailed": "Klembord niet beschikbaar. Kopieer het geselecteerde voorbeeld met Ctrl+C.",
         "searchOptions": "Opties zoeken",
         "noOptions": "Geen passende opties."
     },
@@ -2289,7 +2289,7 @@ export const messages = {
         "invalidUtf8": "Plik musi zawierać poprawny tekst w kodowaniu UTF-8.",
         "downloaded": "Zażądano pobrania konfiguracji.",
         "copied": "Skopiowano konfigurację.",
-        "clipboardFailed": "Schowek jest niedostępny. Skopiuj ręcznie zaznaczony podgląd.",
+        "clipboardFailed": "Schowek jest niedostępny. Skopiuj zaznaczony podgląd za pomocą Ctrl+C.",
         "searchOptions": "Szukaj opcji",
         "noOptions": "Brak pasujących opcji."
     },
