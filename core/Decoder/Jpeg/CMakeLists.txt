@@ -27,6 +27,10 @@ function(add_jpeg_decoder target runtimeTarget)
         endif()
         file(MAKE_DIRECTORY "${jpeg_turbo_prefix}/include")
         set(jpeg_turbo_platform_args)
+        foreach(config IN LISTS CMAKE_CONFIGURATION_TYPES)
+            string(TOUPPER "${config}" config_upper)
+            list(APPEND jpeg_turbo_platform_args "-DCMAKE_ARCHIVE_OUTPUT_DIRECTORY_${config_upper}=${jpeg_turbo_prefix}/lib")
+        endforeach()
         if(CMAKE_TOOLCHAIN_FILE)
             list(APPEND jpeg_turbo_platform_args "-DCMAKE_TOOLCHAIN_FILE=${CMAKE_TOOLCHAIN_FILE}")
         endif()
@@ -52,6 +56,7 @@ function(add_jpeg_decoder target runtimeTarget)
                 -DWITH_TOOLS=OFF
                 -DWITH_TESTS=OFF
                 -DCMAKE_INSTALL_LIBDIR=lib
+                -DCMAKE_ARCHIVE_OUTPUT_DIRECTORY=${jpeg_turbo_prefix}/lib
                 -DCMAKE_C_VISIBILITY_PRESET=hidden
                 -DCMAKE_VISIBILITY_INLINES_HIDDEN=ON
                 -DCMAKE_POSITION_INDEPENDENT_CODE=ON
@@ -60,6 +65,7 @@ function(add_jpeg_decoder target runtimeTarget)
                 "-DCMAKE_C_COMPILER_LAUNCHER=${jpeg_turbo_c_launcher}"
                 "-DCMAKE_CXX_COMPILER_LAUNCHER=${jpeg_turbo_cxx_launcher}"
                 ${jpeg_turbo_platform_args}
+            BUILD_ALWAYS ON
             BUILD_BYPRODUCTS
                 "${jpeg_turbo_library}"
         )

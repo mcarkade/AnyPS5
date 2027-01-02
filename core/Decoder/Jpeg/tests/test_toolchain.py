@@ -11,7 +11,7 @@ CMAKE = shutil.which("cmake")
 
 
 class JpegToolchainFixture(unittest.TestCase):
-    def build(self, configured=False, launcher=False):
+    def build(self, configured=False, launcher=False, incremental=False):
         self.assertIsNotNone(CMAKE, "CMake is required for the external-project fixture")
         with tempfile.TemporaryDirectory(prefix="jpeg toolchain ") as directory:
             root = pathlib.Path(directory)
@@ -35,6 +35,10 @@ if(MSVC)
 endif()
 install(TARGETS turbojpeg ARCHIVE DESTINATION lib)
 """)
+            (source / "consumer.c").write_text(
+                "#include <stdio.h>\nint jpeg_toolchain_probe(void);\n"
+                'int main(void) { printf("%d", jpeg_toolchain_probe()); return 0; }\n'
+            )
             helper = (ROOT / "core/Decoder/Jpeg/CMakeLists.txt").as_posix()
             (source / "CMakeLists.txt").write_text(f"""cmake_minimum_required(VERSION 3.20)
 project(JpegToolchainParent LANGUAGES C CXX)
@@ -42,6 +46,9 @@ set(BUILD_TESTING OFF)
 add_library(probe_runtime INTERFACE)
 include([==[{helper}]==])
 add_jpeg_decoder(probe_decoder probe_runtime)
+add_executable(consumer consumer.c)
+target_link_libraries(consumer PRIVATE jpeg_turbo)
+file(GENERATE OUTPUT "consumer-$<CONFIG>.txt" CONTENT "$<TARGET_FILE:consumer>")
 """)
             command = [CMAKE, "-S", str(source), "-B", str(root / "build"), "-DCMAKE_BUILD_TYPE=Release"]
             if configured:
@@ -66,7 +73,15 @@ add_jpeg_decoder(probe_decoder probe_runtime)
                                           "profile with spaces", marker.as_posix()))
                     command.append(f"-DCMAKE_{language}_COMPILER_LAUNCHER={arguments}")
             self.run_command(command)
-            self.run_command([CMAKE, "--build", str(root / "build"), "--target", "jpeg_turbo_external", "--parallel", "1", "--config", "Release"])
+            target = "consumer" if incremental else "jpeg_turbo_external"
+            build = [CMAKE, "--build", str(root / "build"), "--target", target, "--parallel", "1", "--config", "Release"]
+            self.run_command(build)
+            if incremental:
+                consumer = (root / "build/consumer-Release.txt").read_text()
+                self.assertEqual(self.run_command([consumer]), "123")
+                (jpeg / "probe.c").write_text("int jpeg_toolchain_probe(void) { return 456; }\n")
+                self.run_command(build)
+                self.assertEqual(self.run_command([consumer]), "456")
             archives = list((root / "build/libjpeg-turbo/lib").glob("*turbojpeg*"))
             self.assertTrue(archives)
             self.assertTrue(all(path.stat().st_size > 0 for path in archives))
@@ -77,14 +92,15 @@ add_jpeg_decoder(probe_decoder probe_runtime)
     def run_command(self, command):
         result = subprocess.run(command, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         self.assertEqual(result.returncode, 0, " ".join(command) + "\n" + result.stdout[-7000:])
+        return result.stdout
 
 
 class JpegToolchain(JpegToolchainFixture):
     def test_selected_toolchain_reaches_nested_compilation(self):
         self.build(True)
 
-    def test_native_build_without_toolchain_still_builds(self):
-        self.build()
+    def test_native_build_relinks_after_nested_source_changes(self):
+        self.build(incremental=True)
 
 
 class JpegCompilerLauncher(JpegToolchainFixture):
