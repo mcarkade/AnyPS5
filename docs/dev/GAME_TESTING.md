@@ -139,7 +139,7 @@ Keep screenshot requests outside a timed comparison window: readback and PNG enc
 
 ## Title notes
 
-- **PlayGo:** dumps without PlayGo metadata stop at start unless `APS5_PLAYGO_UNLISTED_CHUNKS` is set (installed, absent, or a comma-separated list of installed chunk ids); report the value used.
+- **PlayGo:** a dump with neither `sce_sys/playgo-chunk.dat` nor `playgo-chunkdefs.xml` may need `APS5_PLAYGO_UNLISTED_CHUNKS` (see [PlayGo dumps without metadata](../user/USAGE.md#playgo-dumps-without-metadata)); report the value used if you set it.
 - **UE4 titles:** keep the startup movies in place. Renaming them to skip the intro has made a level render without its 3D view, which looked like an emulator bug and wasn't.
 
 ## Input
