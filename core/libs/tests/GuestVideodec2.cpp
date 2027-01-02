@@ -1200,13 +1200,25 @@ void testAvcReorderDepthWithoutRestriction() {
         if (output.isValid) order.push_back(queryAvc(output).ptsData);
         return output.isValid;
     };
-    for (std::size_t unit = 0; unit + 1 < starts.size(); ++unit) {
-        const InputData input{sizeof(InputData), stream.data() + starts[unit], starts[unit + 1] - starts[unit], unit, unit, 0};
+    const auto decode = [&](const std::uint8_t* data, std::size_t size, std::size_t unit) {
+        const InputData input{sizeof(InputData), data, size, unit, unit, 0};
         FrameBuffer frame{sizeof(FrameBuffer), buffer.data(), buffer.size(), false};
         OutputInfo output{sizeof(OutputInfo)};
         check(sceVideodec2Decode_nid_postfix(handle, &input, &frame, &output) == 0, "B-pyramid decode failed");
-        take(output);
-    }
+        return take(output);
+    };
+    const auto decodePyramid = [&] {
+        order.clear();
+        for (std::size_t unit = 0; unit + 1 < starts.size(); ++unit) decode(stream.data() + starts[unit], starts[unit + 1] - starts[unit], unit);
+    };
+    auto inferred = accessUnits(AvcIpppStream.data(), AvcIpppStream.size(), false);
+    inferred[0] = withSps(inferred[0], 21, IpppInferredSps);
+    const auto decodeInferred = [&](const std::string& after) {
+        for (std::size_t unit = 0; unit < inferred.size(); ++unit) {
+            check(decode(inferred[unit].data(), inferred[unit].size(), unit), "a B stream decoded before " + after + " delayed the pictures of an I and P stream");
+        }
+    };
+    decodePyramid();
     for (;;) {
         FrameBuffer frame{sizeof(FrameBuffer), buffer.data(), buffer.size(), false};
         OutputInfo output{sizeof(OutputInfo)};
@@ -1214,6 +1226,10 @@ void testAvcReorderDepthWithoutRestriction() {
         if (!take(output)) break;
     }
     check(order == std::vector<std::uint64_t>{0, 3, 2, 4, 1}, "a B-pyramid stream without bitstream restriction lost or reordered a picture");
+    decodeInferred("a flush");
+    decodePyramid();
+    check(sceVideodec2Reset_nid_postfix(handle) == 0, "reset failed");
+    decodeInferred("a reset");
     check(sceVideodec2DeleteDecoder_nid_postfix(handle) == 0, "delete failed");
 }
 
