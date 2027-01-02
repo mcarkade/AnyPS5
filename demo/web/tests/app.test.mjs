@@ -318,8 +318,10 @@ test("changing language translates folder cleanup without disturbing it", async 
   get("save").listeners.get("change")();
   await get("convert").onclick();
   await currentWorker.onmessage({ data: { type: "progress", phaseKey: "phaseCompressingZip", completed: 3, total: 4, input: "previous file" } });
-  assert.equal(get("current-file").textContent, "previous file");
+  assert.equal(get("current-file").textContent, "\u2068previous file\u2069");
   assert.equal(get("percent").textContent, "75%");
+  await currentWorker.onmessage({ data: { type: "progress", phaseKey: "phaseCompressingZip", completed: 3, total: 4, appName: "\u0644\u0639\u0628\u0629", input: "123_foo.elf" } });
+  assert.equal(get("current-file").textContent, "\u2068\u0644\u0639\u0628\u0629\u2069 \u00b7 \u2068123_foo.elf\u2069");
   const cancelling = get("cancel").onclick();
   await setImmediate();
   assert.equal(removed, 1);

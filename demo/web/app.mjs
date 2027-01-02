@@ -266,7 +266,7 @@ async function fail(value, { keepInspection = false, patchError = false, input }
     progress: progressState,
     context: {
       phase: $("phase").textContent,
-      input: input ?? $("current-file").textContent,
+      input: input ?? $("current-file").textContent.replace(/[\u2068\u2069]/gu, ""),
       target: document.querySelector('input[name="target"]:checked').value,
       release,
       log: logs.slice()
@@ -338,7 +338,7 @@ async function onMessage({ data }, currentWorker) {
         $("log").textContent = logs.join("\n");
         return;
       }
-      const file = [data.appName, data.input].filter(Boolean).join(" · ");
+      const file = [data.appName, data.input].filter(Boolean).map(name => `\u2068${name}\u2069`).join(" · ");
       const count = selectedInputs.length;
       progressState = !file && count > 1
         ? { ...data, fileKey: "batchArchiveName", fileValues: { count } }
