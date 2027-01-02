@@ -33,8 +33,35 @@ static void Require(bool passed, const char* message) {
     }
 }
 
+static void CheckPoolCreationRetry() {
+    Object pool{};
+    Object workArea{};
+    bool retried = false;
+    for (int budget = 0; budget < 8; ++budget) {
+        allocationBudget = budget;
+        int result;
+        try {
+            result = _sceUltWaitingQueueResourcePoolCreate(&pool, "pool", 2, 2, &workArea, nullptr);
+        } catch (const std::bad_alloc&) {
+            allocationBudget = -1;
+            retried = true;
+            continue;
+        }
+        if (result == ULT_ERROR_NULL && allocationBudget == -1) continue;
+        allocationBudget = -1;
+        Require(retried, "no pool allocation failure was injected");
+        Require(result == ULT_OK, "pool creation failed after an allocation retry");
+        UltWaitingQueueResourcePoolInfo info{};
+        Require(sceUltGetWaitingQueueResourcePoolInfo(&pool, &info) == ULT_OK, "successful retry must register the pool");
+        Require(sceUltWaitingQueueResourcePoolDestroy(&pool) == ULT_OK, "retried pool destruction failed");
+        return;
+    }
+    Require(false, "pool creation never succeeded");
+}
+
 int main() {
     Require(sceUltInitialize() == ULT_OK, "initialization failed");
+    CheckPoolCreationRetry();
     unsigned failures = 0;
     unsigned rejectedCases = 0;
     for (int budget = 0; budget < 8; ++budget) {

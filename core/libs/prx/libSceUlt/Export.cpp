@@ -197,7 +197,7 @@ private:
         std::vector<Slot> grown(capacity);
         std::vector<std::size_t> grownToActive(capacity, 0);
         std::vector<std::size_t> grownActive;
-        grownActive.reserve(activeSlots_.size());
+        grownActive.reserve(capacity);
         const std::size_t mask = capacity - 1;
         for (const std::size_t oldSlot : activeSlots_) {
             auto& slot = slots_[oldSlot];
