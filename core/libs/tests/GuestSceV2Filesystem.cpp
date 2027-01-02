@@ -167,7 +167,7 @@ int main() {
     TestInaccessibleDirectoryOutputs();
     TestCurrent();
     std::error_code ignored;
-    std::filesystem::current_path(std::filesystem::temp_directory_path(), ignored);
+    std::filesystem::current_path(directory.parent_path(), ignored);
     std::filesystem::remove_all(directory, ignored);
     return 0;
 }

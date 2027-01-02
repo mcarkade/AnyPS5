@@ -48,7 +48,7 @@ constexpr int GuestEnametoolong = 63;
 const std::string LongName(300, 'n');
 
 std::filesystem::path EnterFreshRoot() {
-    const auto root = std::filesystem::temp_directory_path() /
+    const auto root = std::filesystem::absolute(std::filesystem::temp_directory_path()) /
         ("anyps5-fopen-errors-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     std::filesystem::create_directories(root / "folder");
     std::filesystem::current_path(root);
@@ -166,7 +166,7 @@ int main() {
 #ifdef _WIN32
     DeleteFileW(L"loop");
 #endif
-    std::filesystem::current_path(std::filesystem::temp_directory_path(), error);
+    std::filesystem::current_path(root.parent_path(), error);
     std::filesystem::remove_all(root, error);
     return 0;
 }

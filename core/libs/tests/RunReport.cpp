@@ -78,7 +78,7 @@ bool Contains(const std::string& text, const std::string& part) {
 
 struct Directory {
     Directory() {
-        path = fs::temp_directory_path() / ("anyps5-run-report-" + RunReport::GenerateRunId().substr(0, 12));
+        path = fs::absolute(fs::temp_directory_path()) / ("anyps5-run-report-" + RunReport::GenerateRunId().substr(0, 12));
         fs::create_directories(path);
     }
     ~Directory() {

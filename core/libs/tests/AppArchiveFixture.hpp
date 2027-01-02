@@ -27,7 +27,7 @@ inline std::filesystem::path EnterFreshRoot(const char* name) {
     } while (!std::filesystem::create_directory(root));
     std::filesystem::create_directories(root / "app0" / "sce_sys");
     std::filesystem::current_path(root);
-    return std::filesystem::canonical(root);
+    return std::filesystem::canonical(".");
 }
 
 inline void WriteArchive(const std::filesystem::path& path, const std::map<std::string, std::vector<char>>& files, const std::vector<std::string>& directories = {}) {

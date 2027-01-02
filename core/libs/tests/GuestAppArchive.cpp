@@ -796,7 +796,7 @@ int main(int argc, char** argv) {
     else return 2;
     UnwindBounds();
     std::error_code error;
-    std::filesystem::current_path(std::filesystem::temp_directory_path(), error);
+    std::filesystem::current_path(root.parent_path(), error);
     std::filesystem::remove_all(root, error);
     return 0;
 }
