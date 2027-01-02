@@ -129,6 +129,13 @@ int main(int argc, char** argv) {
     try {
         Require(argc == 2, "invalid test arguments");
         const std::string_view mode = argv[1];
+        const bool requested = mode == "pulse_requested";
+#ifdef _WIN32
+        _putenv_s("ANYPS5_AUDIO_DEVICE", requested ? "Main speakers" : "");
+#else
+        if (requested) setenv("ANYPS5_AUDIO_DEVICE", "Main speakers", 1);
+        else unsetenv("ANYPS5_AUDIO_DEVICE");
+#endif
         if (mode == "observe") {
             std::array<std::int16_t, 256 * 2> samples{};
             const int port = sceAudioOutOpen(0x10000000, 0, 0, 256, 48000, 1);
@@ -359,13 +366,6 @@ int main(int argc, char** argv) {
             return 0;
         }
         if (mode == "pulse_default" || mode == "pulse_requested") {
-            const bool requested = mode == "pulse_requested";
-#ifdef _WIN32
-            _putenv_s("ANYPS5_AUDIO_DEVICE", requested ? defaultName : "");
-#else
-            if (requested) setenv("ANYPS5_AUDIO_DEVICE", defaultName, 1);
-            else unsetenv("ANYPS5_AUDIO_DEVICE");
-#endif
             const int port = sceAudioOutOpen(0x10000000, 0, 0, 256, 48000, 1);
             Require(port >= 1 && opened == 1 && openedName == (requested ? "Main speakers" : ""), "the main port did not open its output");
             if (!requested) defaultName = "Headset";

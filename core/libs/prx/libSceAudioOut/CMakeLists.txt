@@ -174,6 +174,9 @@ if(BUILD_TESTING)
             "PATH=path_list_prepend:$<TARGET_FILE_DIR:libc>")
     endif()
 
+    set_tests_properties(audio_out_default_open_default_switch audio_out_buffer_size_pass_through PROPERTIES
+        ENVIRONMENT "ANYPS5_AUDIO_DEVICE=Main speakers")
+
     add_test_executable(audio_out_vibration_tests tests/AudioOutVibration.cpp)
     target_include_directories(audio_out_vibration_tests PRIVATE ${LIBS_INCLUDE_DIR})
     target_link_libraries(audio_out_vibration_tests PRIVATE libSceAudioOut libScePad libc)

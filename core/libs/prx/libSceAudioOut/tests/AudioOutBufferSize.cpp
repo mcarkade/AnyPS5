@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <stdexcept>
 #include <string_view>
@@ -169,6 +170,11 @@ extern "C" SDL_AudioStatus SDLCALL SDL_GetAudioDeviceStatus(SDL_AudioDeviceID) {
 int main(int argc, char** argv) {
     try {
         Require(argc == 2, "invalid test arguments");
+#ifdef _WIN32
+        _putenv_s("ANYPS5_AUDIO_DEVICE", "");
+#else
+        unsetenv("ANYPS5_AUDIO_DEVICE");
+#endif
         const std::string_view mode = argv[1];
         if (mode == "pass_through") RunPassThrough();
         else if (mode == "paused") RunPaused();
