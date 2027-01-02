@@ -743,7 +743,10 @@ private:
     bool takeAudio(AvPlayerFrameInfoEx& info) {
         if (!started || paused || audio.stream < 0 || (reposition && reposition->announce)) return false;
         if (speed != NormalSpeed) {
-            if (speed > 0 && video.stream < 0 && !looping) dropLateAudio();
+            if (speed > 0 && video.stream < 0 && !looping) {
+                if (!presentationClock.Running() && !audio.frames.empty()) presentationClock.Rebase(static_cast<double>(audio.frames.front().info.timestamp));
+                dropLateAudio();
+            }
             return false;
         }
         auto& frames = audio.frames;

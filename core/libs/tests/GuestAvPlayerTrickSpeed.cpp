@@ -72,7 +72,7 @@ void CheckPausedVideoPollKeepsAudio() {
     Check(sceAvPlayerGetAudioData(player, &sound) && sound.timestamp == 0, "paused video poll discarded the first audio frame");
 }
 
-void CheckAudioOnlyFastForwardEnds() {
+void CheckAudioOnlyFastForwardEnds(bool playFirstFrame) {
     Events events;
     auto init = InitData(&events);
     auto* player = sceAvPlayerInit(&init);
@@ -82,7 +82,7 @@ void CheckAudioOnlyFastForwardEnds() {
     Check(sceAvPlayerEnableStream(player, EnglishAudioStream) == 0, "audio-only stream failed");
     Check(sceAvPlayerStart(player) == 0, "audio-only start failed");
     AvPlayerFrameInfo sound{};
-    Check(WaitFor([&] { return sceAvPlayerGetAudioData(player, &sound); }), "audio-only sound missing");
+    if (playFirstFrame) Check(WaitFor([&] { return sceAvPlayerGetAudioData(player, &sound); }), "audio-only sound missing");
     Check(sceAvPlayerSetTrickSpeed(player, 400) == AvPlayer::SCE_OK, "audio-only trick speed rejected");
     bool delivered = false;
     const bool ended = WaitFor([&] {
@@ -142,7 +142,8 @@ int main() {
         std::filesystem::copy_file(MoviePath, "app0/archive.mp4/movie", std::filesystem::copy_options::overwrite_existing);
         std::filesystem::copy_file(MoviePath, "app0/avplayer.unknown", std::filesystem::copy_options::overwrite_existing);
         std::filesystem::copy_file(MoviePath, "app0/avplayer.m3d", std::filesystem::copy_options::overwrite_existing);
-        CheckAudioOnlyFastForwardEnds();
+        CheckAudioOnlyFastForwardEnds(true);
+        CheckAudioOnlyFastForwardEnds(false);
         CheckPausedVideoPollKeepsAudio();
         auto init = InitData(nullptr);
         auto* player = sceAvPlayerInit(&init);
