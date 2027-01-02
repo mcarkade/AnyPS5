@@ -242,9 +242,12 @@ void flatten(const NpUniversalDataSystemEventPropertyObject& object, const std::
             continue;
         }
         const auto* array = std::get_if<std::shared_ptr<NpUniversalDataSystemEventPropertyArray>>(&value);
-        std::vector<std::string> items;
+        std::vector<NpTrophy2EventProperty::Item> items;
         if (array != nullptr) {
-            for (const auto& element : (*array)->values) items.push_back(propertyText(element));
+            for (const auto& element : (*array)->values) {
+                if (const auto number = unsignedValue(element)) items.emplace_back(*number);
+                else items.emplace_back(propertyText(element));
+            }
         }
         properties.push_back({std::move(path), unsignedValue(value), Describe(value), array == nullptr, std::move(items), propertyText(value)});
     }

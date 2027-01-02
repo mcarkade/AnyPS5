@@ -15,6 +15,7 @@
 #include <memory>
 #include <mutex>
 #include <set>
+#include <span>
 #include <stdexcept>
 #include <system_error>
 #include <utility>
@@ -193,6 +194,17 @@ UnlockedQuery UnlockedBy(std::int32_t userId, std::uint32_t serviceLabel) {
 
 namespace {
 
+std::optional<std::uint64_t> EnumId(const StatDefinition& definition, const NpTrophy2EventProperty::Item& item) {
+    if (const auto* id = std::get_if<std::uint64_t>(&item)) return *id;
+    const auto& text = std::get<std::string>(item);
+    const auto named = definition.enumValues->find(text);
+    if (named != definition.enumValues->end()) return named->second;
+    std::uint64_t parsed = 0;
+    const auto [stop, error] = std::from_chars(text.data(), text.data() + text.size(), parsed);
+    if (error != std::errc{} || stop != text.data() + text.size()) return std::nullopt;
+    return parsed;
+}
+
 bool Passes(const StatFilter& filter, const NpTrophy2EventProperty& property) {
     if (!filter.greaterThan) return property.value == filter.value;
     if (property.value) return *property.value > static_cast<std::uint64_t>(INT64_MAX) || static_cast<std::int64_t>(*property.value) > *filter.greaterThan;
@@ -218,24 +230,25 @@ StatChanges ApplyStatRules(const StatRules& rules, const NpTrophy2Event& event, 
         const auto where = event.name + " $." + rule.input + " for stat " + std::to_string(rule.statId);
         if (definition.enumScalar || definition.enumSet || definition.statusSet) {
             if (property == event.properties.end()) continue;
-            const auto& scalarText = property->raw.empty() ? property->text : property->raw;
-            const auto values = property->scalar ? std::vector<std::string>{scalarText} : property->items;
+            using Item = NpTrophy2EventProperty::Item;
+            std::span<const Item> values = property->items;
+            Item scalar;
+            if (property->scalar) {
+                const auto& scalarText = property->raw.empty() ? property->text : property->raw;
+                scalar = property->value ? Item{*property->value} : Item{scalarText};
+                values = {&scalar, 1};
+            }
             if (values.empty() && (definition.enumScalar || definition.aggregation != StatAggregation::Latest)) continue;
             std::uint64_t mask = 0;
             std::uint64_t first = 0;
             bool firstSet = false;
             bool failed = false;
             for (const auto& value : values) {
-                std::optional<std::uint64_t> id;
-                const auto named = definition.enumValues->find(value);
-                if (named != definition.enumValues->end()) id = named->second;
-                else {
-                    std::uint64_t number = 0;
-                    const auto [stop, error] = std::from_chars(value.data(), value.data() + value.size(), number);
-                    if (error == std::errc{} && stop == value.data() + value.size()) id = number;
-                }
+                const auto id = EnumId(definition, value);
                 if (!id || *id >= 64) {
-                    changes.problems.push_back({where, value + " is not an enum value of this statistic"});
+                    const auto* number = std::get_if<std::uint64_t>(&value);
+                    const auto text = number ? std::to_string(*number) : std::get<std::string>(value);
+                    changes.problems.push_back({where, text + " is not an enum value of this statistic"});
                     failed = true;
                     break;
                 }

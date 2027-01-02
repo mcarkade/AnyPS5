@@ -9,6 +9,7 @@
 #include <optional>
 #include <string>
 #include <utility>
+#include <variant>
 #include <vector>
 
 struct NpTrophy2Unlock {
@@ -22,11 +23,13 @@ struct NpTrophy2Unlock {
 using NpTrophy2UnlockListener = void (*)(void* context, const NpTrophy2Unlock& unlock);
 
 struct NpTrophy2EventProperty {
+    using Item = std::variant<std::uint64_t, std::string>;
+
     std::string path;
     std::optional<std::uint64_t> value;
     std::string text;
     bool scalar = true;
-    std::vector<std::string> items;
+    std::vector<Item> items;
     std::string raw;
 };
 

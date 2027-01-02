@@ -91,14 +91,16 @@ static const char ActionExtraction[] = R"({"statsExtractionRuleArray":[
     {"condition":{"eventName":"_UnlockTrophy","property":{"path":"$._trophy_id","comparator":"==","value":3}},"action":{"output":{"statId":30}}}
 ]})";
 
-static const char ColorEnums[] = R"({"enumArray":[{"enumId":1,"enumValueArray":[{"id":1,"name":"red"},{"id":2,"name":"blue"}]}]})";
+static const char ColorEnums[] = R"({"enumArray":[{"enumId":1,"enumValueArray":[{"id":1,"name":"red"},{"id":2,"name":"blue"},{"id":3,"name":"1"}]}]})";
 
 static const char ColorDefinition[] = R"({"statDefinitionArray":[
     {"statId":10,"dataType":"enumSet","aggregation":"latest","enumDefinition":{"enumId":1},"initialValueArray":[]},
     {"statId":20,"dataType":"enumSet","aggregation":"collection","enumDefinition":{"enumId":1},"initialValueArray":[]},
-    {"statId":30,"dataType":"enumStatusSet","aggregation":"eachLatest","enumDefinition":{"enumId":1},"initialValueArray":[]}]})";
+    {"statId":30,"dataType":"enumStatusSet","aggregation":"eachLatest","enumDefinition":{"enumId":1},"initialValueArray":[]},
+    {"statId":40,"dataType":"enum","aggregation":"latest","enumDefinition":{"enumId":1}}]})";
 
 static const char ColorExtraction[] = R"({"statsExtractionRuleArray":[
+    {"condition":{"eventName":"COLOR"},"action":{"input":"$.color","output":{"statId":40}}},
     {"condition":{"eventName":"COLORS"},"action":{"input":"$.colors","output":{"statId":10}}},
     {"condition":{"eventName":"COLORS"},"action":{"input":"$.colors","output":{"statId":20}}},
     {"condition":{"eventName":"COLORS"},"action":{"input":"$.colors","output":{"statId":30}}}]})";
@@ -468,7 +470,7 @@ static void RejectUnsupportedActions(Unlocks& unlocks) {
             "repeated successful events changed unlock notifications, timestamps or saved records");
 }
 
-static void ClearLatestEnumSet() {
+static void CheckEnumStatistics() {
     const auto uds = OpenUds(8);
     const char* path = "_trophy/268435456_8.stats.txt";
     Post(uds, "COLORS", [](NpUniversalDataSystemEventPropertyObject* properties) {
@@ -485,6 +487,21 @@ static void ClearLatestEnumSet() {
         Require(sceNpUniversalDataSystemEventPropertyObjectSetArray(properties, "colors", nullptr, nullptr) == 0, "an empty colors array was not set");
     });
     Require(Read(path) == "10 0\n20 6\n30 6\n", "an empty colors array did not clear only the latest enum set");
+    Post(uds, "COLORS", [](NpUniversalDataSystemEventPropertyObject* properties) {
+        NpUniversalDataSystemEventPropertyArray* colors = nullptr;
+        Require(sceNpUniversalDataSystemEventPropertyObjectSetArray(properties, "colors", nullptr, &colors) == 0, "colors array was not created");
+        Require(sceNpUniversalDataSystemEventPropertyArraySetInt32(colors, 1) == 0, "color ID was not added");
+        Require(sceNpUniversalDataSystemEventPropertyArraySetString(colors, "1") == 0, "color name was not added");
+    });
+    Require(Read(path) == "10 10\n20 14\n30 14\n", "an enum set confused a numeric ID with a name");
+    Post(uds, "COLOR", [](NpUniversalDataSystemEventPropertyObject* properties) {
+        Require(sceNpUniversalDataSystemEventPropertyObjectSetString(properties, "color", "1") == 0, "color name was not set");
+    });
+    Require(Read(path) == "10 10\n20 14\n30 14\n40 3\n", "a scalar enum name was treated as an ID");
+    Post(uds, "COLOR", [](NpUniversalDataSystemEventPropertyObject* properties) {
+        Require(sceNpUniversalDataSystemEventPropertyObjectSetUInt32(properties, "color", 1) == 0, "color ID was not set");
+    });
+    Require(Read(path) == "10 10\n20 14\n30 14\n40 1\n", "a scalar enum ID was treated as a name");
 }
 
 int main([[maybe_unused]] int argc, [[maybe_unused]] char** argv) {
@@ -550,7 +567,7 @@ int main([[maybe_unused]] int argc, [[maybe_unused]] char** argv) {
     IgnoreOtherAggregations(unlocks);
     RecordTrophyProgress(unlocks);
     RejectUnsupportedActions(unlocks);
-    ClearLatestEnumSet();
+    CheckEnumStatistics();
     NpTrophy2RemoveUnlockListener_nid_no_patch(listener);
 
 #ifndef _WIN32
