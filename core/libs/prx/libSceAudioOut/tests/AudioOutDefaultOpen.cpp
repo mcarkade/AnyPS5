@@ -35,6 +35,7 @@ int closed = 0;
 int queuedLive = 0;
 int queuedDead = 0;
 const char* defaultName = nullptr;
+const char* reconnectedName = nullptr;
 std::string openedName;
 
 void Require(bool value, const char* message) {
@@ -74,7 +75,7 @@ bool WasapiDefaultOutputAbsent_nid_no_patch() {
 }
 extern "C" Uint32 SDLCALL SDL_WasInit(Uint32) { return SDL_INIT_AUDIO; }
 extern "C" int SDLCALL SDL_GetNumAudioDevices(int) { return outputDevices; }
-extern "C" const char* SDLCALL SDL_GetAudioDeviceName(int, int) { return "Main speakers"; }
+extern "C" const char* SDLCALL SDL_GetAudioDeviceName(int index, int) { return index == 1 && reconnectedName ? reconnectedName : "Main speakers"; }
 extern "C" int SDLCALL SDL_GetAudioDeviceSpec(int, int, SDL_AudioSpec* spec) { *spec = {}; spec->channels = 2; return 0; }
 extern "C" const char* SDLCALL SDL_GetCurrentAudioDriver() { return driver; }
 extern "C" int SDLCALL SDL_GetDefaultAudioInfo(char** name, SDL_AudioSpec* spec, int capture) {
@@ -93,7 +94,9 @@ extern "C" void SDLCALL SDL_free(void* memory) { std::free(memory); }
 extern "C" const char* SDLCALL SDL_GetError() { return "test error"; }
 extern "C" SDL_AudioDeviceID SDLCALL SDL_OpenAudioDevice(const char* name, int capture, const SDL_AudioSpec* desired, SDL_AudioSpec* obtained, int) {
     const bool serverChooses = std::string_view(driver) == "pulseaudio" && std::getenv("ANYPS5_AUDIO_DEVICE") == nullptr;
-    Require(capture == 0 && (defaultName == nullptr || serverChooses ? name == nullptr : name != nullptr && std::string_view(name) == defaultName), serverChooses ? "the main port was tied to one output of the sound server" : "the main port did not open the default output");
+    if (reconnectedName && name && std::string_view(name) == defaultName) return 0;
+    const auto* expected = reconnectedName ? reconnectedName : defaultName;
+    Require(capture == 0 && (expected == nullptr || serverChooses ? name == nullptr : name != nullptr && std::string_view(name) == expected), serverChooses ? "the main port was tied to one output of the sound server" : "the main port did not open the default output");
     openedName = name != nullptr ? name : "";
     if (holdOpen) {
         openHeld = true;
@@ -388,7 +391,15 @@ int main(int argc, char** argv) {
             Require(sceAudioOutOutput(port, samples.data()) == 256, "output after the host removed the default output failed");
             Require(opened == 2 && closed == 1, "the removed default output was not replaced");
             Require(queuedLive == 1 && queuedDead == 0, "output was queued to the removed default output");
-            Require(sceAudioOutClose(port) == 0 && closed == 2, "the replacement output was not closed with its port");
+            defaultName = "Headset";
+            reconnectedName = "Headset (2)";
+            unplugged = true;
+            Require(sceAudioOutOutput(port, samples.data()) == 256 && openedName == reconnectedName && queuedLive == 2,
+                    "the port did not play on the reconnected default output under its new SDL name");
+            nowUs += 1000000;
+            Require(sceAudioOutOutput(port, samples.data()) == 256 && opened == 3 && queuedLive == 3,
+                    "the numbered SDL name caused a spurious default output switch");
+            Require(sceAudioOutClose(port) == 0 && closed == 3, "the replacement output was not closed with its port");
             std::puts("default output open tests passed");
             return 0;
         }

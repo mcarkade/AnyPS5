@@ -214,7 +214,7 @@ static SDL_AudioDeviceID openOutputDevice(const DeviceSettings& settings, SDL_Au
     desired.callback = nullptr;
     const char* requested = std::getenv("ANYPS5_AUDIO_DEVICE");
     const auto name = SdlSelectedOutputDeviceName(requested);
-    const SDL_AudioDeviceID device = SDL_OpenAudioDevice(name.empty() ? nullptr : name.c_str(), 0, &desired, &obtained, 0);
+    const SDL_AudioDeviceID device = SdlOpenMainOutput(name, desired, obtained);
     if (device != 0) SDL_PauseAudioDevice(device, 0);
     defaultOutput = device != 0 && !(requested != nullptr && name == requested) ? name : std::string();
     return device;

@@ -18,7 +18,7 @@
 #include <vector>
 
 namespace {
-constexpr const char* outputs[] = {"Main speakers", "USB headset"};
+const char* outputs[] = {"Main speakers", "USB headset"};
 const char* defaultName = outputs[0];
 std::string openedName;
 SDL_AudioDeviceID device = 0;
@@ -277,6 +277,32 @@ void CheckRequestedOutput(const char* requested, const char* first, const char* 
     Require(sceAudioOut2ContextDestroy(context) == 0, "the context for a requested output was not destroyed");
 }
 
+void CheckReconnectedOutput() {
+    SetRequestedOutput("");
+    defaultName = "USB headset";
+    AudioOut2ContextParam params{};
+    Require(sceAudioOut2ContextResetParam(&params) == 0, "the context parameters were not reset");
+    AudioOut2ContextHandle context = 0;
+    Require(CreateWithTestClock(params, context) == 0 && openedName == defaultName, "the original headset did not open");
+    outputs[1] = "USB headset (2)";
+    unplugged = true;
+    Require(sceAudioOut2ContextPush(context, 0) == 0 && openedName == outputs[1], "the reconnected headset did not open by its listed name");
+    const int afterReconnect = opened;
+    AdvanceClock(context, std::chrono::milliseconds(1000));
+    Require(sceAudioOut2ContextPush(context, 0) == 0 && opened == afterReconnect, "the reconnected headset was reopened on the next poll");
+    outputs[0] = "USB headset (3)";
+    allowUnnamedOpen = true;
+    unplugged = true;
+    Require(sceAudioOut2ContextPush(context, 0) == 0 && openedName.empty(), "the context guessed between two numbered headsets");
+    allowUnnamedOpen = false;
+    outputs[1] = defaultName;
+    unplugged = true;
+    Require(sceAudioOut2ContextPush(context, 0) == 0 && openedName == defaultName, "the context did not prefer the exact headset name");
+    Require(sceAudioOut2ContextDestroy(context) == 0, "the headset context was not destroyed");
+    outputs[0] = "Main speakers";
+    defaultName = outputs[0];
+}
+
 void CheckRequestedOutputRetriesItsFirstOpen() {
     SetRequestedOutput(outputs[1]);
     defaultName = outputs[0];
@@ -529,6 +555,7 @@ int main() {
         CheckAdvancesWithoutOutputStayBounded();
         CheckRequestedOutput("USB headset", "USB headset", "USB headset");
         CheckRequestedOutput("Not connected", "Main speakers", "TV");
+        CheckReconnectedOutput();
         CheckRequestedOutputRetriesItsFirstOpen();
         CheckMuteBeforeReopen();
         for (bool advanced : {false, true}) {

@@ -4,6 +4,7 @@
 #include "prx/libSceAudioIn/AudioInCapture.hpp"
 #include "prx/libSceAudioIn/AudioInDeviceSelection.hpp"
 #include "prx/libSceAudioIn/AudioInOpenWithin.hpp"
+#include "common/SdlAudioDeviceName.hpp"
 #include <cstdint>
 #include <cstddef>
 #include <cerrno>
@@ -167,7 +168,7 @@ DeviceOpenResult openDevice(std::uint32_t freq, std::uint32_t samples, const For
             return {0, {}, 0, std::move(timedOutDefaultInput)};
     }
     const std::string openName = named || selectedName.empty() ? selectedName :
-        audioin::detail::listedDefaultName(selectedName, SDL_GetNumAudioDevices(1),
+        SdlAudio::ListedDefaultName(selectedName, SDL_GetNumAudioDevices(1),
             [](int index) { return SDL_GetAudioDeviceName(index, 1); });
     std::chrono::milliseconds delay{};
     if (const char* stall = std::getenv("ANYPS5_TEST_AUDIO_IN_OPEN_STALL_MS")) {

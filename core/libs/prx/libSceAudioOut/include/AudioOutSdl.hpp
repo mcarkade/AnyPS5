@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "SDL.h"
+#include "common/SdlAudioDeviceName.hpp"
 #include "prx/libSceAudioOut/include/OutputDevice.hpp"
 #include "prx/libc/include/general/LogMacros.hpp"
 
@@ -40,6 +41,12 @@ inline std::string SdlSelectedOutputDeviceName(const char* requested) {
     for (const auto& name : names) listed += "\n  " + name;
     APS5_LOG_OUT("AudioOut: ANYPS5_AUDIO_DEVICE '%s' is not an output device; using the default. Output devices:%s\n", requested, listed.c_str());
     return SdlDefaultOutputDeviceName();
+}
+
+inline SDL_AudioDeviceID SdlOpenMainOutput(const std::string& name, const SDL_AudioSpec& desired, SDL_AudioSpec& obtained) {
+    const auto listed = name.empty() ? name : SdlAudio::ListedDefaultName(name, SDL_GetNumAudioDevices(0),
+        [](int index) { return SDL_GetAudioDeviceName(index, 0); });
+    return SDL_OpenAudioDevice(listed.empty() ? nullptr : listed.c_str(), 0, &desired, &obtained, 0);
 }
 
 #endif
