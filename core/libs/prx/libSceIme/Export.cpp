@@ -549,11 +549,15 @@ void RefreshProjectedAfterMutation(Session& session) {
     }
 }
 
-void ApplyTitleChange(Session& session) {
+void AdvanceCaretPastEditPair(Session& session) {
     if (session.caret > session.text.size()) session.caret = static_cast<std::uint32_t>(session.text.size());
     if (session.caret > 0 && session.caret < session.text.size() && IsEditPair(session.text[session.caret - 1], session.text[session.caret])) {
         ++session.caret;
     }
+}
+
+void ApplyTitleChange(Session& session) {
+    AdvanceCaretPastEditPair(session);
     RefreshProjectedAfterMutation(session);
     ++session.revision;
 }
@@ -1361,7 +1365,7 @@ int APS5_VABI sceImeUpdate(EventHandler handler) {
                 } else {
                     if (g_session->committedRevision == sessionCommittedRevision && g_session->text == filterText) {
                         g_session->text = filterOldText;
-                        NormalizeCaret(*g_session);
+                        AdvanceCaretPastEditPair(*g_session);
                         ReconcileReportedCaret(*g_session);
                     }
                     const bool nestedCommit = g_session->revision == sessionRevision;

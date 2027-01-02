@@ -182,11 +182,13 @@ int32_t APS5_VABI SetSameTextInsideFilter(char16_t* outText, uint32_t* outTextLe
 
 bool g_caretInsideFirstCall = true;
 int g_caretInsideRc = -1;
+uint32_t g_caretInsideIndex = 0;
 
 int32_t APS5_VABI SetCaretInsideFilter(char16_t* outText, uint32_t* outTextLength, const char16_t* sourceText, uint32_t sourceTextLength) {
     if (g_caretInsideFirstCall) {
         g_caretInsideFirstCall = false;
-        const Caret caret{0.0f, 0.0f, 0, 0};
+        Caret caret{};
+        caret.index = g_caretInsideIndex;
         g_caretInsideRc = sceImeSetCaret(&caret);
     }
     for (uint32_t i = 0; i < sourceTextLength; ++i) {
@@ -829,6 +831,29 @@ void CheckTextFilter() {
     Require(std::u16string(buffers.text) == u"dab", "the edit after the discard builds on the old text");
     Require(std::u16string(reinterpret_cast<const char16_t*>(buffers.work)) == u"dab", "the edit after the discard reaches the work copy");
     Require(sceImeClose_nid_postfix() == 0, "close the caret-inside session");
+
+    buffers = Buffers{};
+    param = MakeParam(buffers, 8);
+    param.option = 1;
+    std::memcpy(buffers.text, u"a\r\n\r\nb", sizeof(u"a\r\n\r\nb"));
+    param.filter = reinterpret_cast<ImeTextFilter>(&SetCaretInsideFilter);
+    Require(sceImeOpen_nid_postfix(&param, nullptr) == 0, "open with a filter that moves the caret near line breaks");
+    Drain();
+    const Caret start{};
+    Require(sceImeSetCaret(&start) == 0, "place the caret at the start");
+    g_caretInsideFirstCall = true;
+    g_caretInsideRc = -1;
+    g_caretInsideIndex = 3;
+    Publish(ImeHostInputKind::Text, "X");
+    RequireCaretSteps(Drain(), 2, 1);
+    Require(g_caretInsideRc == 0, "sceImeSetCaret near a line break inside the filter returns 0");
+    ImeKeyboardView restored;
+    Require(ImeReadKeyboardView_nid_postfix(restored) && restored.text == u"a\r\n\r\nb" && restored.caret == 5,
+            "restoring the text left the caret inside CRLF");
+    Publish(ImeHostInputKind::Text, "Y");
+    RequireText(Drain().at(0), EventUpdateText, u"a\r\n\r\nYb", 6, 5, 1);
+    g_caretInsideIndex = 0;
+    Require(sceImeClose_nid_postfix() == 0, "close the line break caret session");
 }
 
 void CheckRefusedFilterKeepsCaret() {
