@@ -1070,7 +1070,15 @@ static void move_transaction_file(const char* step, const std::string& from, con
 static void write_publication_state(const std::string& staging, const std::string& live) {
     int state = 0;
     for (std::size_t i = 0; i < transaction_suffixes.size(); ++i) {
-        state |= path_exists(live + transaction_suffixes[i]) ? 1 << i : 0;
+        const auto path = live + transaction_suffixes[i];
+        const auto type = plain_type(path);
+        if (type != std::filesystem::file_type::not_found) {
+            const auto expected = i == 0 ? std::filesystem::file_type::directory : std::filesystem::file_type::regular;
+            if (type != expected) {
+                throw std::filesystem::filesystem_error("SaveData: unexpected publication target type", path, std::make_error_code(std::errc::io_error));
+            }
+            state |= 1 << i;
+        }
         state |= path_exists(staging + "/next" + transaction_suffixes[i]) ? 1 << (i + transaction_suffixes.size()) : 0;
     }
     const std::string path = staging + "/state";

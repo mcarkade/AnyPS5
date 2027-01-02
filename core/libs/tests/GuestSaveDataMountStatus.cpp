@@ -1182,6 +1182,43 @@ void CheckTransactionSaveTime() {
     Check(sceSaveDataDeleteTransactionResource(prepare.resource) == 0, "release the save time transaction");
 }
 
+void CheckPublicationKeepsOtherSaves() {
+    const auto createSibling = [](SceSaveDataDirName name) {
+        SaveDataMountResult other{};
+        Check(MountSave(&name, MountCreate2, &other), "create a save named like a metadata file");
+        const auto data = std::filesystem::path("_sd") / name.data / "state";
+        WriteText(data, "other save");
+        Check(sceSaveDataUmount2(0, &other.mount_point) == 0, "unmount the other save");
+        return data;
+    };
+
+    SceSaveDataDirName profile{"profile"};
+    SaveDataMountResult mounted{};
+    Check(MountSave(&profile, MountCreate2, &mounted), "create the profile");
+    WriteText("_sd/profile/state", "live");
+    Check(sceSaveDataPrepare(&mounted.mount_point, nullptr) == 0, "prepare the profile");
+    WriteText(ResolveDiskPath_nid_no_patch(mounted.mount_point.data) / "state", "pending");
+    const auto blocks = createSibling({"profile.blocks"});
+    SaveDataCommitParam commit{};
+    Check(sceSaveDataCommit(&commit) == SaveDataErrorInternal, "commit refuses to remove another save as obsolete metadata");
+    Check(ReadText(blocks) == "other save", "commit preserves profile.blocks");
+    Check(ReadText("_sd/profile/state") == "live", "the pending profile stays unpublished");
+    Check(sceSaveDataUmount2(2, &mounted.mount_point) == 0, "discard the pending profile");
+
+    SceSaveDataDirName slot{"snapshot"};
+    Check(MountSave(&slot, MountCreate2, &mounted), "create the save to back up");
+    WriteText("_sd/snapshot/state", "backup");
+    Check(UmountWithBackup(slot.data, &mounted.mount_point) == 0, "back up the save without metadata");
+    WriteText("_sd/snapshot/state", "live");
+    const auto param = createSibling({"snapshot.param"});
+    SaveDataRestoreBackupData restore{};
+    restore.user_id = 7;
+    restore.dir_name = &slot;
+    Check(sceSaveDataRestoreBackupData(&restore) == SaveDataErrorInternal, "restore refuses to replace another save with metadata");
+    Check(ReadText(param) == "other save", "restore preserves snapshot.param");
+    Check(ReadText("_sd/snapshot/state") == "live", "the live snapshot stays in place");
+}
+
 void CheckTransactionInvalidation() {
     SceSaveDataDirName name{};
     std::memcpy(name.data, "transaction", sizeof("transaction"));
@@ -1743,6 +1780,7 @@ int main() {
     CheckBackupGuestErrors();
     CheckUmount2BackupModes();
     CheckTransactionSaveTime();
+    CheckPublicationKeepsOtherSaves();
     CheckTransactionInvalidation();
     CheckTransactionPerFile();
     CheckCommitBackup();
