@@ -164,8 +164,10 @@ test("set() persists the locale to localStorage and applies it", t => {
 test("index.html associates guidance notes with the convert, save and patch controls", () => {
   const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
   const ids = new Set([...html.matchAll(/\bid="([^"]+)"/gu)].map(match => match[1]));
+  const guidance = html.match(/<p\b[^>]*\bid="([^"]+)"[^>]*>\s*<span\b[^>]*\bid="ready-note"/u)?.[1];
+  assert.ok(guidance, "Reference a parent so the hidden ready note drops out of the Convert description on release failure");
   for (const [control, expected] of [
-    ["convert", ["ready-note", "release-message"]],
+    ["convert", [guidance, "release-message"]],
     ["save", ["save-note"]],
     ["patch", ["patch-note"]]
   ]) {
