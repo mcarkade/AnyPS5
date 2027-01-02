@@ -799,22 +799,6 @@ static void copy_file_step(const char* step, const std::string& from, const std:
     require_no_error(error, "SaveData: cannot copy", from, to);
 }
 
-static void copy_tree(const char* step, const std::string& from, const std::string& to) {
-    file_step(step, to);
-    std::error_code error;
-    std::filesystem::create_directory(to, error);
-    require_no_error(error, "SaveData: cannot create the directory", to);
-    for_each_entry<std::filesystem::directory_iterator>(from, [&](const std::filesystem::directory_entry& entry) {
-        const std::string source = entry.path().string();
-        const std::string target = to + "/" + entry.path().filename().string();
-        if (plain_type(source) == std::filesystem::file_type::directory) {
-            copy_tree(step, source, target);
-        } else {
-            copy_file_step(step, source, target);
-        }
-    });
-}
-
 static std::map<std::string, std::uintmax_t> tree_sizes(const std::string& root) {
     std::map<std::string, std::uintmax_t> sizes;
     for_each_entry<std::filesystem::recursive_directory_iterator>(root, [&](const std::filesystem::directory_entry& entry) {
@@ -968,12 +952,12 @@ struct TransactionDirectory {
 };
 
 #ifdef _WIN32
-using DirectoryTime = FILETIME;
+using ModificationTime = FILETIME;
 #else
-using DirectoryTime = std::filesystem::file_time_type;
+using ModificationTime = std::filesystem::file_time_type;
 #endif
 
-static DirectoryTime directory_time(const std::filesystem::path& source) {
+static ModificationTime modification_time(const std::filesystem::path& source) {
 #ifdef _WIN32
     WIN32_FILE_ATTRIBUTE_DATA data{};
     if (!GetFileAttributesExW(source.c_str(), GetFileExInfoStandard, &data)) {
@@ -985,13 +969,13 @@ static DirectoryTime directory_time(const std::filesystem::path& source) {
 #endif
 }
 
-static void set_directory_time(const std::filesystem::path& destination, DirectoryTime written) {
+static void set_modification_time(const std::filesystem::path& destination, ModificationTime written) {
     std::error_code error;
 #ifdef _WIN32
     const HANDLE handle = CreateFileW(destination.c_str(), FILE_WRITE_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
                                       nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
     if (handle == INVALID_HANDLE_VALUE) {
-        throw std::filesystem::filesystem_error("SaveData: cannot open the directory", destination, std::error_code(static_cast<int>(GetLastError()), std::system_category()));
+        throw std::filesystem::filesystem_error("SaveData: cannot open the path to set its modification time", destination, std::error_code(static_cast<int>(GetLastError()), std::system_category()));
     }
     if (!SetFileTime(handle, nullptr, nullptr, &written)) error = std::error_code(static_cast<int>(GetLastError()), std::system_category());
     CloseHandle(handle);
@@ -1008,15 +992,15 @@ public:
     WorkingDirectoryTimes& operator=(const WorkingDirectoryTimes&) = delete;
 
     void synchronize(const std::filesystem::path& working, const std::filesystem::path& staged) {
-        const auto before = directory_time(working);
-        const auto after = directory_time(staged);
+        const auto before = modification_time(working);
+        const auto after = modification_time(staged);
 #ifdef _WIN32
         if (CompareFileTime(&before, &after) == 0) return;
 #else
         if (before == after) return;
 #endif
         originals.emplace_back(working, before);
-        set_directory_time(working, after);
+        set_modification_time(working, after);
     }
 
     void commit() {
@@ -1026,7 +1010,7 @@ public:
     ~WorkingDirectoryTimes() {
         for (const auto& [path, time] : originals) {
             try {
-                set_directory_time(path, time);
+                set_modification_time(path, time);
             } catch (const std::filesystem::filesystem_error& error) {
                 SAVEDATA_TRACE("cannot restore working save time: %s", error.what());
             }
@@ -1034,18 +1018,35 @@ public:
     }
 
 private:
-    std::vector<std::pair<std::filesystem::path, DirectoryTime>> originals;
+    std::vector<std::pair<std::filesystem::path, ModificationTime>> originals;
 };
+
+static void copy_tree(const char* step, const std::string& from, const std::string& to) {
+    file_step(step, to);
+    std::error_code error;
+    std::filesystem::create_directory(to, error);
+    require_no_error(error, "SaveData: cannot create the directory", to);
+    for_each_entry<std::filesystem::directory_iterator>(from, [&](const std::filesystem::directory_entry& entry) {
+        const std::string source = entry.path().string();
+        const std::string target = to + "/" + entry.path().filename().string();
+        if (plain_type(source) == std::filesystem::file_type::directory) {
+            copy_tree(step, source, target);
+        } else {
+            copy_file_step(step, source, target);
+        }
+        set_modification_time(target, modification_time(source));
+    });
+}
 
 static void copy_transaction_save(const std::string& source, const std::string& destination, const std::string& live = {}) {
     require_plain_tree(source);
     copy_tree("transaction.copy", source, destination);
     if (live.empty() || !path_exists(live)) {
-        set_directory_time(destination, directory_time(source));
+        set_modification_time(destination, modification_time(source));
     } else if (same_save_files(destination, live)) {
-        set_directory_time(destination, directory_time(live));
+        set_modification_time(destination, modification_time(live));
     } else if (std::filesystem::last_write_time(source) > std::filesystem::last_write_time(live)) {
-        set_directory_time(destination, directory_time(source));
+        set_modification_time(destination, modification_time(source));
     }
     for (const char* suffix : {".param", ".blocks"}) {
         if (plain_type(source + suffix) != std::filesystem::file_type::not_found) {
@@ -1497,6 +1498,7 @@ static void backupSave(const std::string& dirName) {
     bool published = false;
     try {
         copy_tree("backup.copy", source, entry_save(staged));
+        set_modification_time(entry_save(staged), modification_time(source));
         file_step("backup.copy", param_path(entry_save(staged)));
         if (!store_param(entry_save(staged), load_param(source))) {
             throw std::filesystem::filesystem_error("SaveData: cannot write the backup's param file", param_path(entry_save(staged)), std::make_error_code(std::errc::io_error));

@@ -1,6 +1,8 @@
 #include "prx/libSceSaveData.native/include/Api.hpp"
 #include "prx/libSceSaveData/include/Api.hpp"
 #include "prx/libc/include/General.hpp"
+#include "prx/libkernel/include/Api.hpp"
+#include "prx/libkernel/File/include/File.hpp"
 #include "SceTypes.hpp"
 #include "tests/CommandLineArgument.hpp"
 #include <array>
@@ -183,6 +185,59 @@ void CheckBackup(const char* expected) {
         Require(std::strcmp(param.title, expected) == 0);
         Require(Read(Backup / "save/nested/data.bin") == std::string(expected) + std::string("\0\xff\x01", 3));
     }
+}
+
+void CheckSaveTimestamps() {
+    Require(sceSaveDataInitialize3(nullptr) == 0);
+    auto name = Name();
+    SaveDataMount3 request{};
+    request.user_id = 7;
+    request.dir_name = &name;
+    request.mount_mode = 2 | 32;
+    SaveDataMountResult mounted{};
+    Require(sceSaveDataMount3(&request, &mounted) == 0);
+    const auto& point = mounted.mount_point;
+    Write(ResolveDiskPath_nid_no_patch(point.data) / "nested/data.bin", "saved");
+    const auto checkTimes = [&](const char* stage, bool set = false) {
+        int seconds = 1700000000;
+        for (const auto* suffix : {"/nested/data.bin", "/nested", ""}) {
+            const std::string path = std::string(point.data) + suffix;
+            const KernelTimeval times[2]{{seconds, 0}, {seconds, 123456}};
+            if (set) Require(sceKernelUtimes_nid_postfix(path.c_str(), times) == 0);
+            FileStat status{};
+            Require(sceKernelStat(path.c_str(), &status) == 0);
+            if (status.st_mtim.tv_sec != seconds || status.st_mtim.tv_nsec != 123456000) {
+                throw std::runtime_error(path + " has the wrong modification time " + stage);
+            }
+            ++seconds;
+        }
+    };
+    checkTimes("before prepare", true);
+    SaveDataPrepareParam prepare{};
+    prepare.resource = sceSaveDataCreateTransactionResource(0);
+    Require(prepare.resource > 0 && sceSaveDataPrepare(&point, &prepare) == 0);
+    checkTimes("after prepare");
+    SaveDataCommitParam commit{};
+    commit.resource = prepare.resource;
+    commit.commit_mode = 1;
+    Require(sceSaveDataCommit(&commit) == 0);
+    SaveDataEvent event{};
+    Require(sceSaveDataGetEventResult(nullptr, &event) == 0 && event.error_code == 0);
+    Require(sceSaveDataUmount2(2, &point) == 0);
+    Require(sceSaveDataDeleteTransactionResource(prepare.resource) == 0);
+    request.mount_mode = 2;
+    Require(sceSaveDataMount3(&request, &mounted) == 0);
+    checkTimes("after commit");
+    Write(ResolveDiskPath_nid_no_patch(point.data) / "nested/data.bin", "changed");
+    Require(sceSaveDataUmount2(0, &point) == 0);
+    SaveDataRestoreBackupData restore{};
+    restore.user_id = request.user_id;
+    restore.dir_name = &name;
+    Require(sceSaveDataRestoreBackupData(&restore) == 0);
+    Require(sceSaveDataMount3(&request, &mounted) == 0);
+    checkTimes("after restore");
+    Require(sceSaveDataUmount2(0, &point) == 0);
+    Require(sceSaveDataTerminate() == 0);
 }
 
 void WriteTransaction(const std::string& scenario) {
@@ -968,6 +1023,7 @@ int main(int argc, char** argv) {
         const std::string operation = argv[1];
         int result = 0;
         if (operation == "transactions") CheckTransactionRestart(executable);
+        else if (operation == "timestamps") CheckSaveTimestamps();
         else if (operation == "replacement") InterruptedReplacement(executable);
         else if (operation == "recovery") InterruptedRecovery(executable);
         else if (operation == "failure") RecoveryFailure(executable);
