@@ -513,7 +513,7 @@ Metadata Parse_nid_no_patch(State& state, std::span<const std::uint8_t> annexB) 
                     flags.vpsPresent = 1;
                     auto [id, vps] = ParseVps(bits);
                     vps.bytes = bytes;
-                    if (state.activeVps == id && state.vps[id]->bytes != bytes) state.activeVps.reset();
+                    if (state.activeVps == id && state.vps[id] && state.vps[id]->bytes != bytes) state.activeVps.reset();
                     state.vps[id] = std::move(vps);
                 } else if (type == 33) {
                     flags.spsPresent = 1;

@@ -795,6 +795,14 @@ void ReplacementWithinSequence() {
     Require(Videodec2Hevc::Parse_nid_no_patch(state, rich).unsupported.empty(), "IDR after a VPS change starts a new sequence");
     Require(Videodec2Hevc::Parse_nid_no_patch(state, otherSequence).unsupported.empty(), "a VPS replaced at an IDR lost the picture info");
     Require(Videodec2Hevc::Parse_nid_no_patch(state, trail).unsupported.empty(), "picture after a VPS replaced at an IDR");
+
+    std::vector<std::uint8_t> withoutVps(rich.begin(), rich.end());
+    withoutVps.erase(withoutVps.begin() + vpsBegin, withoutVps.begin() + vpsEnd);
+    Videodec2Hevc::State late;
+    Require(!Videodec2Hevc::Parse_nid_no_patch(late, withoutVps).unsupported.empty(), "picture before its VPS");
+    Videodec2Hevc::Parse_nid_no_patch(late, std::span(rich).subspan(vpsBegin, vpsEnd - vpsBegin));
+    Require(late.vps[0].has_value(), "VPS arriving after the first picture");
+    Require(Videodec2Hevc::Parse_nid_no_patch(late, rich).unsupported.empty(), "IDR after a late VPS");
 }
 
 void MalformedParameterHistory() {
