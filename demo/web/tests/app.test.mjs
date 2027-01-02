@@ -266,13 +266,17 @@ test("progress labels translate for batches and native stages while log messages
   assert.equal(get("log").textContent, "second.zip: native log");
 });
 
-for (const focused of ["cancel", "theme"]) {
-  test("inspection completion handles focus from " + focused, async t => {
+for (const [input, focused] of [["file", "choose"], ["folder", "choose-folder"], ["file", "theme"]]) {
+  test("inspection handles focus from " + focused, async t => {
     const { get, workers } = await setup(t, "inspection-focus-" + focused);
-    get("file").files = [{ name: "app.zip" }];
-    get("file").onchange();
-    assert.equal(get("cancel").hidden, false);
+    get(input).files = input === "file" ? [{ name: "app.zip" }] : [{ name: "eboot.bin", webkitRelativePath: "app/eboot.bin" }];
     document.activeElement = get(focused);
+    get("cancel").focus = () => {
+      assert.equal(get("cancel").hidden, false);
+      document.activeElement = get("cancel");
+    };
+    get(input).onchange();
+    assert.equal(document.activeElement, get(focused === "theme" ? "theme" : "cancel"));
     get("change").focus = () => {
       assert.equal(get("selection").hidden, false);
       assert.equal(get("change").disabled, false);
@@ -280,7 +284,7 @@ for (const focused of ["cancel", "theme"]) {
     };
     await inspect(workers[0], 1);
     assert.equal(get("cancel").hidden, true);
-    assert.equal(document.activeElement, get(focused === "cancel" ? "change" : "theme"));
+    assert.equal(document.activeElement, get(focused === "theme" ? "theme" : "change"));
   });
 }
 

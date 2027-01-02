@@ -591,16 +591,23 @@ $("change").onclick = () => {
   update();
   if (restoreFocus) $("choose").focus();
 };
+
+function inspectPickedInputs(inputs, chooser) {
+  const restoreFocus = document.activeElement === $(chooser);
+  selectInputs(inputs);
+  if (restoreFocus && !$("cancel").hidden) $("cancel").focus();
+}
+
 $("choose-folder").onclick = () => { $("folder").value = ""; $("folder").click(); };
 $("folder").onchange = () => {
   const files = [...$("folder").files].map(file => ({ path: file.webkitRelativePath, file }));
   $("folder").value = "";
-  if (files.length) selectInputs([{ name: files[0].path.split("/")[0], files }]);
+  if (files.length) inspectPickedInputs([{ name: files[0].path.split("/")[0], files }], "choose-folder");
 };
 $("file").onchange = () => {
   const inputs = [...$("file").files].map(file => ({ name: file.name, file }));
   $("file").value = "";
-  selectInputs(inputs);
+  inspectPickedInputs(inputs, "choose");
 };
 for (const type of ["dragenter", "dragover"]) $("drop").addEventListener(type, event => { event.preventDefault(); if (!working) $("drop").classList.add("dragging"); });
 $("drop").ondragleave = () => $("drop").classList.remove("dragging");
