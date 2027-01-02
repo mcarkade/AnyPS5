@@ -466,7 +466,7 @@ test('every translated title ID error states the native title ID length limit', 
 
 test('the clipboard failure names the copy shortcut and Reset does not read as restoring', () => {
     for (const {code} of locales) {
-        assert.match(messages[code].clipboardFailed, /(?:Ctrl|Strg)\+C/u, `${code}: ${messages[code].clipboardFailed}`);
+        assert.match(messages[code].clipboardFailed, /(?:Ctrl|Strg)\+C \/ ⌘C/u, `${code}: ${messages[code].clipboardFailed}`);
     }
     for (const key of ['reset', 'resetDone']) {
         assert.doesNotMatch(messages.nl[key], /herstel/iu, `nl ${key}`);
