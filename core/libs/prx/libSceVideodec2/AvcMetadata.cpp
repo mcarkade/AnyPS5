@@ -244,7 +244,7 @@ std::pair<unsigned, Videodec2Avc::Sps> ParseSps(Bits& bits) {
     return {id, std::move(sps)};
 }
 
-void Sei(std::span<const std::uint8_t> bytes, Videodec2Avc::PictureInfo& flags, std::vector<std::uint8_t>& timing) {
+void Sei(std::span<const std::uint8_t> bytes, Videodec2Avc::PictureInfo& flags, std::vector<std::uint8_t>& timing, bool& recoveryPoint) {
     std::size_t position = 0;
     while (position < bytes.size() && !(bytes[position] == 0x80 && position + 1 == bytes.size())) {
         const auto number = [&]() {
@@ -264,7 +264,7 @@ void Sei(std::span<const std::uint8_t> bytes, Videodec2Avc::PictureInfo& flags, 
             if (flags.pictureTimingSeiPresentFlag) throw std::runtime_error("multiple H.264 picture-timing messages");
             flags.pictureTimingSeiPresentFlag = 1;
             timing.assign(bytes.begin() + position, bytes.begin() + position + size);
-        }
+        } else if (type == 6) recoveryPoint = true;
         position += size;
     }
 }
@@ -339,7 +339,7 @@ Metadata Parse_nid_no_patch(State& state, std::span<const std::uint8_t> annexB) 
                 flags.pictureParameterSetPresentFlag = 1;
                 const auto id = bits.Unsigned(255);
                 state.pps[id] = bits.Unsigned(31);
-            } else if (type == 6) Sei(rbspSpan, flags, timing);
+            } else if (type == 6) Sei(rbspSpan, flags, timing, metadata.recoveryPoint);
             else if (type == 9) {
                 if (flags.auDelimiterPresentFlag) throw std::runtime_error("multiple H.264 access unit delimiters");
                 flags.auDelimiterPresentFlag = 1;

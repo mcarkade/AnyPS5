@@ -22,6 +22,7 @@ static_assert(offsetof(PictureInfo, fixedFrameRateFlag) == 0x60 && offsetof(Pict
 struct Metadata {
     PictureInfo info{};
     std::string unsupported;
+    bool recoveryPoint = false;
 };
 
 struct Sps {

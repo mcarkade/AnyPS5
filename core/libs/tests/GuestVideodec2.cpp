@@ -1006,6 +1006,44 @@ void testAvcPictureMetadata() {
     }) == ippp.size(), "AVC pictures are missing after replacing an active SPS between IDRs");
 }
 
+void testAvcRecoveryPoint() {
+    constexpr std::array<std::uint8_t, 104> stream{
+        0x00, 0x00, 0x00, 0x01, 0x67, 0x64, 0x00, 0x0a, 0xac, 0xd9, 0x44, 0x7b, 0x01, 0x10, 0x00, 0x00,
+        0x03, 0x00, 0x10, 0x00, 0x00, 0x03, 0x03, 0xc0, 0xf1, 0x22, 0x59, 0x60, 0x00, 0x00, 0x00, 0x01,
+        0x68, 0xeb, 0x81, 0xb2, 0xc8, 0xb0, 0x00, 0x00, 0x01, 0x06, 0x06, 0x01, 0xc4, 0x80, 0x00, 0x00,
+        0x01, 0x41, 0x88, 0xdc, 0x83, 0xff, 0xfe, 0xf4, 0xa0, 0xf8, 0x14, 0xcb, 0xb7, 0x4b, 0xca, 0xcc,
+        0x56, 0xbd, 0xa4, 0x4c, 0x6e, 0x77, 0x39, 0x73, 0x84, 0xef, 0x68, 0x00, 0x00, 0x00, 0x01, 0x41,
+        0x9f, 0x90, 0x45, 0x15, 0x2d, 0x7f, 0xe0, 0x0f, 0x35, 0x49, 0x24, 0x57, 0xc4, 0xcc, 0x71, 0x64,
+        0x67, 0x70, 0x41, 0x31, 0xb5, 0x5f, 0xa2, 0xc0};
+    constexpr std::size_t second = 75;
+    const std::array<std::vector<std::uint8_t>, 2> units{std::vector<std::uint8_t>(stream.begin(), stream.begin() + second), std::vector<std::uint8_t>(stream.begin() + second, stream.end())};
+    std::vector<std::uint8_t> buffer(frameBufferBytes());
+    const auto handle = createDecoder(CodecAvc, 100);
+    const auto play = [&](const auto& access) {
+        std::size_t pictures = 0;
+        for (const auto& unit : access) {
+            const InputData input{sizeof(InputData), unit.data(), unit.size(), 0, 0, 0};
+            FrameBuffer frame{sizeof(FrameBuffer), buffer.data(), buffer.size(), false};
+            OutputInfo output{sizeof(OutputInfo)};
+            check(sceVideodec2Decode_nid_postfix(handle, &input, &frame, &output) == 0, "decode failed");
+            pictures += output.isValid;
+        }
+        for (;;) {
+            FrameBuffer frame{sizeof(FrameBuffer), buffer.data(), buffer.size(), false};
+            OutputInfo output{sizeof(OutputInfo)};
+            check(sceVideodec2Flush_nid_postfix(handle, &frame, &output) == 0, "flush failed");
+            if (!output.isValid) return pictures;
+            ++pictures;
+        }
+    };
+    check(play(units) == 1, "a new decoder did not return the recovery point picture alone");
+    check(play(units) == 1, "a decoder did not return the recovery point picture alone after a flush");
+    check(play(accessUnits(false)) == PictureHashes.size(), "a stream from an IDR picture lost a picture after a recovery point");
+    check(sceVideodec2Reset_nid_postfix(handle) == 0, "reset failed");
+    check(play(units) == 1, "a decoder did not return the recovery point picture alone after a reset");
+    check(sceVideodec2DeleteDecoder_nid_postfix(handle) == 0, "delete failed");
+}
+
 void testEmptyAccessUnit() {
     constexpr int AccessUnitSizeError = static_cast<int>(0x811D010Du);
     constexpr int AccessUnitPointerError = static_cast<int>(0x811D010Eu);
@@ -1549,6 +1587,7 @@ int main(int argc, char** argv) {
         testVp9PictureMetadata();
         testTenBit();
         testDecodeAfterFlush();
+        testAvcRecoveryPoint();
         testEmptyAccessUnit();
         testDiscardedFrameFlag();
         testFlushAfterEveryUnit();

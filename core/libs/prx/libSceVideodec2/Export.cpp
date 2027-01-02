@@ -329,6 +329,7 @@ struct Decoder {
     bool lengthPrefixed = false;
     bool shortStartCodes = false;
     bool flushing = false;
+    bool restarted = true;
     std::array<Vp9PictureInfo, 8> vp9References{};
     Vp9PictureInfo vp9Colors{};
     Videodec2Hevc::State hevc;
@@ -843,6 +844,7 @@ int APS5_VABI sceVideodec2Decode_nid_postfix(std::uint64_t handle, const InputDa
         avcodec_flush_buffers(decoder.context);
         decoder.hevc.afterEnd = true;
         decoder.flushing = false;
+        decoder.restarted = true;
     }
     if (localInput.auSize > static_cast<std::uint64_t>(std::numeric_limits<int>::max())) throw std::runtime_error("Videodec2: invalid access unit");
     const auto auSize = static_cast<std::size_t>(localInput.auSize);
@@ -909,6 +911,11 @@ int APS5_VABI sceVideodec2Decode_nid_postfix(std::uint64_t handle, const InputDa
         tagged.avc.info.attachedData = picture.attached;
     }
     decoder.inputs.emplace(decoder.nextKey++, tagged);
+    if (decoder.codec == CodecAvc) {
+        if (tagged.avcIdr) decoder.context->err_recognition |= AV_EF_EXPLODE;
+        else if (decoder.restarted && tagged.avc.recoveryPoint) decoder.context->err_recognition &= ~AV_EF_EXPLODE;
+        decoder.restarted = false;
+    }
     Send(decoder, packet);
     EmitDecoded(handle, decoder, frame, frame ? &localFrame : nullptr, output, localOutput);
     return 0;
@@ -955,6 +962,7 @@ int APS5_VABI sceVideodec2Reset_nid_postfix(std::uint64_t handle) {
     decoder.ready.clear();
     decoder.inputs.clear();
     decoder.flushing = false;
+    decoder.restarted = true;
     return 0;
 }
 
