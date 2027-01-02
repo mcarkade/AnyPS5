@@ -199,6 +199,10 @@ struct Frame {
 };
 
 struct Decoder {
+    int SelectedStream() const {
+        return switchTo >= 0 ? switchTo : stream.load();
+    }
+
     std::atomic<int> stream = -1;
     int activeStream = -1;
     int switchTo = -1;
@@ -324,8 +328,7 @@ public:
         const auto* parameters = format->streams[next.stream]->codecpar;
         {
             std::lock_guard lock(mutex);
-            const int active = decoder.switchTo >= 0 ? decoder.switchTo : decoder.stream.load();
-            if (active != current.stream) return false;
+            if (decoder.SelectedStream() != current.stream) return false;
             if (current.stream == next.stream) return true;
             if (!started) {
                 decoder.stream = next.stream;
@@ -358,7 +361,7 @@ public:
         addOptionalVideoBuffers();
         const auto start = startTime != 0 ? startTime : startOffset;
         startOffset = 0;
-        seek(start);
+        seek(start, audio.stream, video.stream);
         {
             std::lock_guard lock(mutex);
             stopping = false;
@@ -958,21 +961,19 @@ private:
         resamplerRate = 0;
     }
 
-    bool canSeekFromAudio(int index) const {
+    bool canSeekFromAudio(int index, int picture) const {
         const auto* sound = format->streams[index];
         const std::string_view demuxer = format->iformat->name;
         if (demuxer != MovDemuxer && (demuxer != "matroska,webm" || sound->codecpar->codec_id == AV_CODEC_ID_AAC)) return false;
-        const int picture = video.stream.load();
         if (picture < 0) return true;
         const auto* image = format->streams[picture];
         return sound->start_time != AV_NOPTS_VALUE && image->start_time != AV_NOPTS_VALUE &&
                av_compare_ts(sound->start_time, sound->time_base, image->start_time, image->time_base) <= 0;
     }
 
-    int seek(std::uint64_t milliseconds) {
+    int seek(std::uint64_t milliseconds, int sound, int picture) {
         auto position = static_cast<std::int64_t>(std::min<std::uint64_t>(milliseconds, static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max() / 1000)) * 1000);
         const auto origin = SourceStart(*format);
-        const int sound = audio.stream.load();
         if (position > 0 && sound >= 0 && format->iformat->name == MovDemuxer) {
             const auto* parameters = format->streams[sound]->codecpar;
             if (parameters->codec_id == AV_CODEC_ID_AAC && parameters->frame_size > 0 && parameters->sample_rate > 0) {
@@ -981,7 +982,7 @@ private:
             }
         }
         int reference = position == 0 ? sound : -1;
-        if (reference >= 0 && !canSeekFromAudio(reference)) reference = -1;
+        if (reference >= 0 && !canSeekFromAudio(reference, picture)) reference = -1;
         auto target = reference >= 0 ? av_sat_sub64(origin, AV_TIME_BASE) : av_sat_add64(origin, position);
         if (reference >= 0) target = av_rescale_q(target, AVRational{1, AV_TIME_BASE}, format->streams[reference]->time_base);
         const auto result = avformat_seek_file(format, reference, std::numeric_limits<std::int64_t>::min(), target, target, 0);
@@ -1083,6 +1084,8 @@ private:
         };
         for (;;) {
             std::optional<Reposition> requested;
+            int sound = -1;
+            int picture = -1;
             bool repeat = false;
             {
                 std::unique_lock lock(mutex);
@@ -1093,7 +1096,10 @@ private:
                 });
                 if (stopping) break;
                 requested = reposition;
-                if (!requested && demuxState == DemuxState::Loop) {
+                if (requested) {
+                    sound = audio.SelectedStream();
+                    picture = video.SelectedStream();
+                } else if (demuxState == DemuxState::Loop) {
                     if (!looping) {
                         finish(DemuxState::End);
                         continue;
@@ -1104,11 +1110,11 @@ private:
                 demuxBusy = true;
             }
             if (requested) {
-                const auto result = seek(requested->target);
+                const auto result = seek(requested->target, sound, picture);
                 awaitingPacket = false;
                 {
                     std::lock_guard lock(mutex);
-                    if (reposition != requested) continue;
+                    if (reposition != requested || sound != audio.SelectedStream() || picture != video.SelectedStream()) continue;
                     reposition.reset();
                     if (result < 0 && (requested->announce || deferredLoopError)) {
                         deferredLoopError = false;
@@ -1156,7 +1162,7 @@ private:
             int result = 0;
             if (repeat) {
                 awaitingPacket = true;
-                result = seek(0);
+                result = seek(0, audio.stream, video.stream);
             }
             if (result >= 0) result = av_read_frame(format, packet);
             if (result < 0) {

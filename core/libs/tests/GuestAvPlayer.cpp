@@ -2452,6 +2452,54 @@ void TestCoarseVideoTimeBaseOrigin() {
     Check(sceAvPlayerClose(player) == 0, "coarse media close failed");
 }
 
+void TestAacSwitchPreroll() {
+    auto movie = Movie;
+    const auto trackBox = [&](std::string_view name) {
+        const auto boxes = FindBoxes(movie, name);
+        Check(boxes.size() == 3, "unexpected track boxes for AAC switch");
+        return boxes[EnglishAudioStream];
+    };
+    const auto write = [&](std::size_t at, std::uint32_t value) {
+        for (std::size_t byte = 0; byte < 4; ++byte) movie[at + byte] = static_cast<std::uint8_t>(value >> (24 - 8 * byte));
+    };
+    const auto description = trackBox("stsd");
+    Check(movie[description + 95] == 0x11 && movie[description + 96] == 0x90, "unexpected stereo AAC configuration");
+    movie[description + 96] = 0x10;
+    write(description + 48, 64000u << 16);
+    write(trackBox("mdhd") + 20, 64000);
+    write(trackBox("tkhd") + 28, 36000);
+    write(trackBox("elst") + 16, 36000);
+    const auto tracks = FindBoxes(movie, "trak");
+    Check(tracks.size() == 3, "unexpected AAC switch tracks");
+    std::memcpy(movie.data() + tracks.front() + 4, "free", 4);
+    std::ofstream("app0/switch.m4a", std::ios::binary).write(reinterpret_cast<const char*>(movie.data()), static_cast<std::streamsize>(movie.size()));
+    constexpr std::uint32_t position = 81;
+    const auto firstFrame = [](bool change) {
+        Events events;
+        auto init = InitData(&events);
+        auto* player = sceAvPlayerInit(&init);
+        Check(player != nullptr, "audio switch init failed");
+        Check(sceAvPlayerAddSource(player, "/app0/switch.m4a") == 0, "audio switch source failed");
+        AvPlayerStreamInfo info{};
+        Check(sceAvPlayerGetStreamInfo(player, 0, &info) == 0 && info.details.audio.sample_rate == 64000, "expected 64 kHz outgoing AAC");
+        Check(sceAvPlayerEnableStream(player, change ? 0 : 1) == 0, "audio switch enable failed");
+        if (!change) Check(sceAvPlayerJumpToTime(player, position) == 0, "direct seek failed");
+        Check(sceAvPlayerStart(player) == 0, "audio switch start failed");
+        if (change) {
+            AvPlayer::SetAvPlayerClockForTest_nid_no_patch(player, position);
+            Check(sceAvPlayerChangeStream(player, 0, 1) == 0, "audio switch failed");
+        }
+        AvPlayerFrameInfo sound{};
+        Check(WaitFor([&] { return sceAvPlayerGetAudioData(player, &sound) && std::memcmp(sound.details.audio.language_code, "fra", 4) == 0; }), "no French audio");
+        CheckAudioFrame(sound, 1, "fra");
+        Check(sound.timestamp == position, "French audio started at " + std::to_string(sound.timestamp));
+        std::vector<std::uint8_t> frame(sound.p_data, sound.p_data + sound.details.audio.size);
+        Check(sceAvPlayerClose(player) == 0, "audio switch close failed");
+        return frame;
+    };
+    Check(firstFrame(true) == firstFrame(false), "switching tracks used the outgoing AAC frame duration for preroll");
+}
+
 void TestRestartAfterPausedJumpKeepsClockRunning() {
     Events events;
     AvPlayerInitData init = InitData(&events);
@@ -4319,6 +4367,7 @@ int main(int argc, char** argv) {
         TestVp9OpusPlayback();
         TestChangeStream();
         TestSeekDuringStreamChange();
+        TestAacSwitchPreroll();
         TestExtendedExports();
         TestSampleAspect();
         TestVariableDurationVideoSeek();
