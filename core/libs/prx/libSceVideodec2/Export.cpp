@@ -846,7 +846,6 @@ int APS5_VABI sceVideodec2Decode_nid_postfix(std::uint64_t handle, const InputDa
         decoder.hevc.afterEnd = true;
         decoder.flushing = false;
         decoder.restarted = true;
-        decoder.recoveryPointPending = false;
     }
     if (localInput.auSize > static_cast<std::uint64_t>(std::numeric_limits<int>::max())) throw std::runtime_error("Videodec2: invalid access unit");
     const auto auSize = static_cast<std::size_t>(localInput.auSize);
@@ -968,7 +967,6 @@ int APS5_VABI sceVideodec2Reset_nid_postfix(std::uint64_t handle) {
     decoder.inputs.clear();
     decoder.flushing = false;
     decoder.restarted = true;
-    decoder.recoveryPointPending = false;
     return 0;
 }
 

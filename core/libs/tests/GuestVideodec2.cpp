@@ -1019,15 +1019,15 @@ void testAvcRecoveryPoint() {
     const std::array<std::vector<std::uint8_t>, 2> units{std::vector<std::uint8_t>(stream.begin(), stream.begin() + second), std::vector<std::uint8_t>(stream.begin() + second, stream.end())};
     std::vector<std::uint8_t> buffer(frameBufferBytes());
     const auto handle = createDecoder(CodecAvc, 100);
-    const auto play = [&](const auto& access) {
+    const auto submit = [&](const std::vector<std::uint8_t>& unit) -> std::size_t {
+        const InputData input{sizeof(InputData), unit.data(), unit.size(), 0, 0, 0};
+        FrameBuffer frame{sizeof(FrameBuffer), buffer.data(), buffer.size(), false};
+        OutputInfo output{sizeof(OutputInfo)};
+        check(sceVideodec2Decode_nid_postfix(handle, &input, &frame, &output) == 0, "decode failed");
+        return output.isValid;
+    };
+    const auto drain = [&] {
         std::size_t pictures = 0;
-        for (const auto& unit : access) {
-            const InputData input{sizeof(InputData), unit.data(), unit.size(), 0, 0, 0};
-            FrameBuffer frame{sizeof(FrameBuffer), buffer.data(), buffer.size(), false};
-            OutputInfo output{sizeof(OutputInfo)};
-            check(sceVideodec2Decode_nid_postfix(handle, &input, &frame, &output) == 0, "decode failed");
-            pictures += output.isValid;
-        }
         for (;;) {
             FrameBuffer frame{sizeof(FrameBuffer), buffer.data(), buffer.size(), false};
             OutputInfo output{sizeof(OutputInfo)};
@@ -1035,6 +1035,11 @@ void testAvcRecoveryPoint() {
             if (!output.isValid) return pictures;
             ++pictures;
         }
+    };
+    const auto play = [&](const auto& access) {
+        std::size_t pictures = 0;
+        for (const auto& unit : access) pictures += submit(unit);
+        return pictures + drain();
     };
     check(play(units) == 1, "a new decoder did not return the recovery point picture alone");
     check(play(units) == 1, "a decoder did not return the recovery point picture alone after a flush");
@@ -1046,6 +1051,16 @@ void testAvcRecoveryPoint() {
     check(play(staged) == 1, "a recovery point message sent ahead of its picture was lost");
     check(sceVideodec2Reset_nid_postfix(handle) == 0, "reset failed");
     check(play(units) == 1, "a decoder did not return the recovery point picture alone after a reset");
+    const std::array<std::vector<std::uint8_t>, 2> rest{staged[1], units[1]};
+    check(sceVideodec2Reset_nid_postfix(handle) == 0, "reset failed");
+    submit(staged[0]);
+    check(sceVideodec2Reset_nid_postfix(handle) == 0, "reset failed");
+    check(play(rest) == 1, "a reset dropped a recovery point message that was already submitted");
+    check(sceVideodec2Reset_nid_postfix(handle) == 0, "reset failed");
+    submit(units[0]);
+    submit(staged[0]);
+    drain();
+    check(play(rest) == 1, "a flush dropped a recovery point message that was already submitted");
     auto unmarked = units[0];
     unmarked.erase(unmarked.begin() + message, unmarked.begin() + slice);
     check(sceVideodec2Reset_nid_postfix(handle) == 0, "reset failed");
