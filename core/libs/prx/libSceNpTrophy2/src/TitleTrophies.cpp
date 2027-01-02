@@ -280,11 +280,17 @@ StatChanges ApplyStatRules(const StatRules& rules, const NpTrophy2Event& event, 
 
 std::vector<std::int32_t> ReachedTrophies(const TrophyPackage& package, const std::map<std::uint64_t, std::uint64_t>& stats, const UnlockedQuery& unlocked) {
     std::vector<std::int32_t> reached;
+    std::set<std::int32_t> checkedPlatinums;
     for (const auto& [id, trophy] : package.trophies) {
         const auto condition = trophy.Condition();
         if (!condition) continue;
         const auto stat = stats.find(condition->statId);
-        if (stat != stats.end() && condition->Reached(stat->second) && !unlocked(id)) reached.push_back(id);
+        if (stat == stats.end() || !condition->Reached(stat->second)) continue;
+        if (!unlocked(id)) {
+            reached.push_back(id);
+        } else if (trophy.platinumId && checkedPlatinums.insert(*trophy.platinumId).second) {
+            if (const auto platinum = PlatinumToUnlock(package, id, unlocked)) reached.push_back(*platinum);
+        }
     }
     return reached;
 }

@@ -309,6 +309,30 @@ void testQueries() {
     check(sceNpTrophy2DestroyContext(context) == 0 && sceNpTrophy2DestroyContext(other) == 0, "contexts were not destroyed");
 }
 
+template <typename TPost>
+void checkPlatinumRetry(std::int32_t retryUser, std::int32_t lastId, TPost postLast) {
+    const auto record = NpTrophy2::TitleStore().RecordPath(retryUser, 4);
+    auto staged = record;
+    staged += ".tmp";
+    const auto obstructPlatinum = NpTrophy2AddUnlockListener_nid_no_patch([](void* context, const NpTrophy2Unlock& unlock) {
+        if (unlock.trophyId != 0) std::filesystem::create_directory(*static_cast<std::filesystem::path*>(context));
+    }, &staged);
+    check(throws(postLast), "the platinum write did not hit the obstruction");
+    NpTrophy2RemoveUnlockListener_nid_no_patch(obstructPlatinum);
+    const auto earned = NpTrophy2::TitleStore().UnlockTick(retryUser, 4, lastId);
+    check(earned && !NpTrophy2::TitleStore().UnlockTick(retryUser, 4, 0), "failed platinum save changed the existing unlocks");
+    check(std::filesystem::remove(staged), "could not remove the platinum write obstruction");
+    Seen retried;
+    const auto retryListener = NpTrophy2AddUnlockListener_nid_no_patch(remember, &retried);
+    postLast();
+    check(NpTrophy2::TitleStore().UnlockTick(retryUser, 4, lastId) == earned, "retry changed the earned trophy's unlock time");
+    NpTrophy2::TrophyStore reloaded(record.parent_path());
+    check(reloaded.UnlockTick(retryUser, 4, 0).has_value(), "retry did not record the eligible platinum");
+    postLast();
+    NpTrophy2RemoveUnlockListener_nid_no_patch(retryListener);
+    check(retried.unlocks.size() == 1 && retried.unlocks.front().trophyId == 0, "retry notified listeners more than once or for the wrong trophy");
+}
+
 void testPostedUnlockRules() {
     std::filesystem::create_directories("app0/sce_sys/trophy2");
     std::filesystem::create_directories("app0/sce_sys/uds");
@@ -345,27 +369,15 @@ void testPostedUnlockRules() {
     for (const auto& unlock : seen.unlocks) seenIds.push_back(unlock.trophyId);
     check(seenIds == std::vector<std::int32_t>{1, 3, 2, 0}, "the listener did not see the posted, statistic and platinum unlocks once, in order");
 
-    const auto retryUser = InitialUser + 10;
-    NpTrophy2ApplyEvent_nid_no_patch(retryUser, 4, NpTrophy2Event{"STEPS", {{"steps", 5, "5"}}});
-    const auto record = NpTrophy2::TitleStore().RecordPath(retryUser, 4);
-    auto staged = record;
-    staged += ".tmp";
-    const auto obstructPlatinum = NpTrophy2AddUnlockListener_nid_no_patch([](void* context, const NpTrophy2Unlock& unlock) {
-        if (unlock.trophyId == 1) std::filesystem::create_directory(*static_cast<std::filesystem::path*>(context));
-    }, &staged);
-    check(throws([&] { NpTrophy2RecordUnlock_nid_no_patch(retryUser, 4, 1); }), "the platinum write did not hit the obstruction");
-    NpTrophy2RemoveUnlockListener_nid_no_patch(obstructPlatinum);
-    const auto earned = NpTrophy2::TitleStore().UnlockTick(retryUser, 4, 1);
-    check(earned && !NpTrophy2::TitleStore().UnlockTick(retryUser, 4, 0), "failed platinum save changed the existing unlocks");
-    check(std::filesystem::remove(staged), "could not remove the platinum write obstruction");
-    Seen retried;
-    const auto retryListener = NpTrophy2AddUnlockListener_nid_no_patch(remember, &retried);
-    check(!NpTrophy2RecordUnlock_nid_no_patch(retryUser, 4, 1), "reposting earned trophy reported a new ordinary unlock");
-    check(NpTrophy2::TitleStore().UnlockTick(retryUser, 4, 1) == earned, "retry changed the ordinary trophy's unlock time");
-    check(NpTrophy2::TitleStore().UnlockTick(retryUser, 4, 0).has_value(), "retry did not record the eligible platinum");
-    check(!NpTrophy2RecordUnlock_nid_no_patch(retryUser, 4, 1), "a second retry reported a new ordinary unlock");
-    NpTrophy2RemoveUnlockListener_nid_no_patch(retryListener);
-    check(retried.unlocks.size() == 1 && retried.unlocks.front().trophyId == 0, "retry notified listeners more than once or for the wrong trophy");
+    const auto ordinaryLast = InitialUser + 10;
+    const auto progressiveLast = InitialUser + 11;
+    const NpTrophy2Event steps{"STEPS", {{"steps", 5, "5"}}};
+    NpTrophy2ApplyEvent_nid_no_patch(ordinaryLast, 4, steps);
+    checkPlatinumRetry(ordinaryLast, 1, [&] {
+        check(!NpTrophy2RecordUnlock_nid_no_patch(ordinaryLast, 4, 1), "reposting an earned trophy reported a new ordinary unlock");
+    });
+    check(NpTrophy2RecordUnlock_nid_no_patch(progressiveLast, 4, 1), "the ordinary prerequisite did not unlock");
+    checkPlatinumRetry(progressiveLast, 2, [&] { NpTrophy2ApplyEvent_nid_no_patch(progressiveLast, 4, steps); });
 }
 
 void testRegisterContextLoadsTrophies() {
