@@ -52,7 +52,7 @@ SDLButton:b = Cross
 SDLButton:back = None
 ```
 
-Her SDL düğmesi dosyada bir kez görünebilir. Atlanan bir düğme varsayılanını ya da paylaşılan dosyadaki atamasını korur. Bu geçersiz kılmalar tüm kumanda yuvalarına uygulanır. SDL düğme adlarında büyük/küçük harf önemsizdir ve aygıta bağlı olarak `a`, `b`, `x`, `y`, `back`, `start`, `leftshoulder`, `rightshoulder`, `leftstick`, `rightstick`, `dpup`, `dpdown`, `dpleft`, `dpright`, `guide`, `misc1`, `paddle1` ile `paddle4` arası ve `touchpad` adlarını içerir. Hedef, `PAD:` akorlarıyla aynı düğme adlarını, ayrıca `TouchLeft`, `TouchRight` ve `None` kabul eder. Bir düğmeyi `L2` veya `R2`'ye eşlemek, tam bir tetik basışı üretir. `PAD:` kısayolları, ortaya çıkan PlayStation düğme atamalarını izler.
+Her SDL düğmesi dosyada her kapsam için bir kez görünebilir. Atlanan bir düğme varsayılanını ya da paylaşılan dosyadaki atamasını korur. Oyuncu öneki olmayan geçersiz kılmalar tüm kumanda yuvalarına uygulanır. SDL düğme adlarında büyük/küçük harf önemsizdir ve aygıta bağlı olarak `a`, `b`, `x`, `y`, `back`, `start`, `leftshoulder`, `rightshoulder`, `leftstick`, `rightstick`, `dpup`, `dpdown`, `dpleft`, `dpright`, `guide`, `misc1`, `paddle1` ile `paddle4` arası ve `touchpad` adlarını içerir. Hedef, `PAD:` akorlarıyla aynı düğme adlarını, ayrıca `TouchLeft`, `TouchRight` ve `None` kabul eder. Bir düğmeyi `L2` veya `R2`'ye eşlemek, tam bir tetik basışı üretir. `PAD:` kısayolları, ortaya çıkan PlayStation düğme atamalarını izler.
 
 `TouchLeft` ve `TouchRight` ile kumanda düğmelerini dokunmatik yüzeyin sol ve sağ yarısına eşleyebilirsiniz. Oyun sol yarıyı Select, sağ yarıyı Start için kullanıyorsa şu satırları [oyun profiline](#oyun-başına-profiller) ekleyin. Bu satırlar Xbox kumandasındaki View ve Menu düğmelerinin varsayılan atamalarını değiştirir.
 
@@ -78,7 +78,7 @@ SDLAxis:righttrigger = L2
 | `leftx`, `lefty`, `rightx`, `righty` | `LeftStickX`, `LeftStickY`, `RightStickX`, `RightStickY` ya da `None`. Baştaki `-` çubuk eksenini ters çevirir. |
 | `lefttrigger`, `righttrigger` | `SDLButton:` ile aynı düğme adları ya da `None`. `L2` ve `R2` analog değeri korur. Diğer düğmeler yarı yoldan itibaren basılır. |
 
-Çubukları değiştirmek için dört çubuk ekseninin tümünü atayın. Birden çok SDL ekseni aynı hedefi paylaşırsa sapması en büyük olan geçerli olur. `LeftStickDeadzone` ve `RightStickDeadzone`, ortaya çıkan PlayStation çubuklarına uygulanır. Her SDL ekseni dosyada bir kez görünebilir. Atlanan bir eksen varsayılanını ya da paylaşılan dosyadaki atamasını korur. Bu geçersiz kılmalar tüm kumanda yuvalarına uygulanır ve adlarda büyük/küçük harf önemsizdir.
+Çubukları değiştirmek için dört çubuk ekseninin tümünü atayın. Birden çok SDL ekseni aynı hedefi paylaşırsa sapması en büyük olan geçerli olur. `LeftStickDeadzone` ve `RightStickDeadzone`, ortaya çıkan PlayStation çubuklarına uygulanır. Her SDL ekseni dosyada her kapsam için bir kez görünebilir. Atlanan bir eksen varsayılanını ya da paylaşılan dosyadaki atamasını korur. Oyuncu öneki olmayan geçersiz kılmalar tüm kumanda yuvalarına uygulanır ve adlarda büyük/küçük harf önemsizdir.
 
 Tek bir kumanda yuvasını özelleştirmek için ilk iki noktadan sonra `P1` ile `P4` kullanın. Bu ayarlar, [seri numarası ayırmaları](#kararlı-oyuncu-ataması) dahil, atanan oyuncu yuvasını izler. Yuvaya özel bir atama, tüm yuvalar için yapılan atamadan önceliklidir. Bir oyun profili, aynı kapsamdaki paylaşılan dosya atamasının yerini alabilir.
 
