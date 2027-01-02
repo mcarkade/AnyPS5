@@ -510,6 +510,8 @@ static void CheckTextCodes(const FontMemory* memory, FontHandle font) {
     const std::uint32_t isolatedFirstParagraph[]{0x2066, 'A', '\n', 0x05D0};
     const std::uint32_t nestedFirstParagraph[]{0x2068, 0x2066, 'A', 0x2029, 0x05D0};
     const std::uint32_t isolatedLines[]{0x2066, 'A', 0x2028, 0x05D0};
+    const std::uint32_t closedIsolateNextParagraph[]{0x2066, 'A', 0x2069, '\n', 0x05D0};
+    const std::uint32_t digitNextParagraph[]{'1', '\n', 0x05D0};
     const struct { const std::uint32_t* codes; std::size_t count; std::int32_t sourceForm; int expected; } forms[]{
         {latinCodes, 3, 0x10, 0x12},
         {greekCodes, 1, 0x10, 0x12},
@@ -542,6 +544,8 @@ static void CheckTextCodes(const FontMemory* memory, FontHandle font) {
         {isolatedFirstParagraph, 4, 0x10, 0x12},
         {nestedFirstParagraph, 5, 0x10, 0x12},
         {isolatedLines, 4, 0x10, 0x12},
+        {closedIsolateNextParagraph, 5, 0x10, 0x11},
+        {digitNextParagraph, 3, 0x10, 0x11},
         {hebrewCodes, 2, 0x11, 0x11},
         {hebrewCodes, 2, 0x12, 0x12},
         {latinCodes, 3, 0x11, 0x11},
