@@ -21,6 +21,7 @@ function renderOptions() {
     visible.forEach((item, index) => {
         const option = document.createElement('button');
         option.type = 'button';
+        option.id = `picker-option-${index}`;
         option.className = 'picker-option';
         option.setAttribute('role', 'option');
         option.setAttribute('aria-selected', String(item.value === active.select.value));
@@ -34,9 +35,12 @@ function renderOptions() {
             list.children[focused].tabIndex = -1;
             option.tabIndex = 0;
             focused = index;
+            search.setAttribute('aria-activedescendant', option.id);
         });
         list.append(option);
     });
+    if (visible.length) search.setAttribute('aria-activedescendant', list.children[focused].id);
+    else search.removeAttribute('aria-activedescendant');
     empty.hidden = visible.length !== 0;
     if (dialog.open) list.children[focused]?.scrollIntoView({block: 'nearest'});
 }
@@ -91,6 +95,7 @@ function openPicker(control) {
     search.focus();
 }
 
+search.setAttribute('aria-controls', 'picker-options');
 search.addEventListener('input', renderOptions);
 dialog.addEventListener('keydown', event => {
     if (event.isComposing || event.keyCode === 229) return;

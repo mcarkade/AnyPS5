@@ -11,6 +11,7 @@ const element = () => Object.assign(new EventTarget(), {
     append(...children) { this.children.push(...children); },
     replaceChildren() { this.children = []; },
     setAttribute(name, value) { this.attributes.set(name, value); },
+    removeAttribute(name) { this.attributes.delete(name); },
     focus() {
         if (document.activeElement === this) return;
         document.activeElement = this;
@@ -82,6 +83,34 @@ test('choosing the selected type preserves the binding until the type changes', 
     assert.equal(select.value, 'MOUSE');
     assert.equal(binding, '');
     assert.equal(changes, 1);
+});
+
+test('picker search identifies the option Enter will choose independently of the saved value', () => {
+    const control = createDropdown({label: 'Cross key', choices: ['F1', 'F10', 'F12'], value: 'F12', text: {}});
+    control.trigger.dispatchEvent(new Event('click'));
+    const search = document.getElementById('picker-search');
+    const list = document.getElementById('picker-options');
+    const filter = value => {
+        search.value = value;
+        search.dispatchEvent(new Event('input'));
+    };
+    const activeOption = () => list.children.find(option => option.id && option.id === search.attributes.get('aria-activedescendant'));
+
+    filter('F1');
+    assert.equal(activeOption()?.textContent, 'F1');
+    assert.equal(search.attributes.get('aria-controls'), 'picker-options');
+    assert.equal(list.children[2].attributes.get('aria-selected'), 'true');
+    list.children[1].focus();
+    search.focus();
+    assert.equal(activeOption().textContent, 'F10');
+    filter('F2');
+    assert.equal(search.attributes.has('aria-activedescendant'), false);
+    filter('F1');
+    const enter = Object.assign(new Event('keydown', {cancelable: true}), {key: 'Enter'});
+    Object.defineProperty(enter, 'target', {value: search});
+    dialog.dispatchEvent(enter);
+    assert.equal(control.select.value, 'F1');
+    dialog.dispatchEvent(new Event('close'));
 });
 
 test('Tab returns to the option focused without selecting it', () => {
