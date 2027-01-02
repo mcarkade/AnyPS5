@@ -437,6 +437,7 @@ Metadata Parse_nid_no_patch(State& state, std::span<const std::uint8_t> annexB) 
         if (end - start < 2) continue;
         const unsigned nalType = (annexB[start] >> 1) & 63;
         const bool isSlice = nalType <= 9 || (nalType >= 16 && nalType <= 21);
+        if (nalType >= 41) continue;
         if (seenEob) {
             orderingError = "HEVC NAL unit after end of bitstream is unsupported";
             break;

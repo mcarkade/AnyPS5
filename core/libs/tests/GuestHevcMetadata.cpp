@@ -1156,6 +1156,13 @@ void IgnoredNalUnits() {
             Require(metadata.unsupported.empty() && std::memcmp(&metadata.info, &plain.info, sizeof(plain.info)) == 0, "a reserved or unspecified non-VCL NAL unit changed the picture info");
         }
     }
+    for (const std::uint8_t marker : {std::uint8_t{0x48}, std::uint8_t{0x4a}}) {
+        std::vector<std::uint8_t> bytes(HevcMetadataFixture::Rich.begin(), HevcMetadataFixture::Rich.end());
+        bytes.insert(bytes.end(), {0, 0, 1, marker, 1});
+        insertUnit(bytes, 62, true);
+        Videodec2Hevc::State state;
+        Require(Videodec2Hevc::Parse_nid_no_patch(state, bytes).unsupported.empty(), "an unspecified NAL unit after end of sequence or bitstream lost the picture info");
+    }
     Decoder decoder(1);
     auto units = HevcFixture::hevcUnits(HevcFixture::HevcStream.data(), HevcFixture::HevcStream.size());
     insertUnit(units[0], 63, true);
