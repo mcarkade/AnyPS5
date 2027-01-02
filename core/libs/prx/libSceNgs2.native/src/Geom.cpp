@@ -49,15 +49,14 @@ int Ngs2GeomCalcListener(const Ngs2GeomListenerParam* param, Ngs2GeomListenerWor
     if (!std::isfinite(localParam.sound_speed) || localParam.sound_speed <= 0.0f) APS5_INVALID_ARG_EX;
     const Vector position = ReadVector(localParam.position);
     ReadVector(localParam.velocity);
-    const Vector front = Unit(ReadVector(localParam.orient_front));
-    Vector up = Unit(ReadVector(localParam.orient_up));
-    Vector right = Cross(up, front);
-    if (!(std::hypot(right[0], right[1], right[2]) > 0.0)) {
-        up = Unit(PerpendicularHint(front));
-        right = Cross(up, front);
-    }
+    const Vector rawFront = ReadVector(localParam.orient_front);
+    const Vector rawUp = ReadVector(localParam.orient_up);
+    const Vector front = Unit(rawFront);
+    if (rawUp == Vector{}) APS5_INVALID_ARG_EX;
+    Vector right = Cross(rawUp, rawFront);
+    if (right == Vector{}) right = Cross(PerpendicularHint(front), front);
     right = Unit(right);
-    up = Cross(front, right);
+    const Vector up = Cross(front, right);
     if (flags == 1) for (auto& component : right) component = -component;
     const std::array<Vector, 3> axes{right, up, front};
     Ngs2GeomListenerWork work{};

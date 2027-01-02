@@ -217,6 +217,14 @@ static void TestListenerTransform() {
     param.orient_up = {0.0f, std::numeric_limits<float>::min(), 0.0f};
     Require(sceNgs2GeomCalcListener(&param, &work, 0) == SCE_NGS2_OK);
     RequireMatrix(work, {{1, 0, 0, -3}, {0, 1, 0, -4}, {0, 0, 1, -5}, {0, 0, 0, 1}});
+
+    param.orient_front = {2.0f, 3.0f, 5.0f};
+    param.orient_up = {0.0f, 1.0f, 0.0f};
+    Ngs2GeomListenerWork fallback{};
+    Require(sceNgs2GeomCalcListener(&param, &fallback, 0) == SCE_NGS2_OK);
+    param.orient_up = {6.0f, 9.0f, 15.0f};
+    Require(sceNgs2GeomCalcListener(&param, &work, 0) == SCE_NGS2_OK);
+    RequireMatrix(work, fallback.matrix);
 }
 
 static void RejectListener(const Ngs2GeomListenerParam* param, std::uint32_t flags) {
