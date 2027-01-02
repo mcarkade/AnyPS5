@@ -255,6 +255,7 @@ static void UpdateMainDevice(AudioOut2Context& context) {
     if (device == 0) {
         if (current != 0) {
             while (!context.pendingGrains.empty()) QueuePendingGrain(context);
+            while (context.advancedGrains.size() > context.queueCapacity) context.advancedGrains.pop_front();
             context.fallbackOutputEnd = outputEnd;
         }
         context.nextDeviceRetry = Now(context) + DEFAULT_OUTPUT_CHECK;

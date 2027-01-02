@@ -236,7 +236,8 @@ void CheckAdvancesWithoutOutputStayBounded() {
     AwaitPush(StartPush(context), "a blocking push to the bounded context did not return");
     unplugged = true;
     failNextOpens = 1000;
-    Require(sceAudioOut2ContextAdvance(context) == 0, "an advance before the output went away failed");
+    for (int advance = 0; advance < 12; ++advance)
+        Require(sceAudioOut2ContextAdvance(context) == 0, "an advance before the output went away failed");
     AwaitPush(StartPush(context), "a blocking push after the output went away did not return");
     for (int advance = 0; advance < 12; ++advance)
         Require(sceAudioOut2ContextAdvance(context) == 0, "an advance without an output failed");
